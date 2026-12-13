@@ -1,0 +1,2448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three Doors</title>
+<style>
+  :root {
+    --soot: #050403;
+    --paper: #e4d9bf;
+    --paper-ink: #2a2218;
+    --paper-faint: #6d604c;
+    --bulb: #f2d49b;
+    --blood: #8a2a1e;
+    --line: rgba(228, 217, 191, 0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; background: var(--soot); color: var(--paper);
+    font-family: "Iowan Old Style", "Palatino Linotype", "Noto Serif SC", "Songti SC", Georgia, serif;
+    overflow: hidden; font-variant-numeric: tabular-nums;
+    -webkit-user-select: none; user-select: none;
+  }
+  canvas#room { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+
+  .screen { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
+  .note {
+    width: min(520px, 100%); margin: auto; background: var(--paper); color: var(--paper-ink);
+    padding: 40px 36px 30px; transform: rotate(-1.2deg); box-shadow: 0 30px 60px rgba(0,0,0,0.7); position: relative;
+  }
+  .note::before {
+    content: ""; position: absolute; top: 14px; left: 50%; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--blood); transform: translateX(-50%); box-shadow: 0 2px 3px rgba(0,0,0,0.5);
+  }
+  .note h1 { font-size: 34px; font-weight: 600; letter-spacing: 0.04em; margin-bottom: 16px; }
+  .note p { font-size: 16px; line-height: 1.8; margin-bottom: 10px; }
+  .note .faint { color: var(--paper-faint); font-size: 13px; line-height: 1.7; }
+  .langBtn { position: absolute; top: 14px; right: 16px; font-size: 13px; padding: 4px 10px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  button { font: inherit; font-size: 15px; cursor: pointer; padding: 11px 18px; border: 1.5px solid var(--paper-ink); background: transparent; color: var(--paper-ink); }
+  button.main { background: var(--paper-ink); color: var(--paper); }
+  button:hover { background: var(--blood); border-color: var(--blood); color: var(--paper); }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--blood); outline-offset: 3px; }
+  .error { color: var(--blood); font-size: 14px; line-height: 1.7; margin-top: 12px; min-height: 1em; }
+  details { margin-top: 18px; font-size: 13px; color: var(--paper-faint); }
+  summary { cursor: pointer; }
+  .settings { display: grid; grid-template-columns: 1fr 110px; gap: 7px 12px; margin-top: 12px; align-items: center; }
+  .settings input[type=number], .settings input[type=text] { width: 100%; font: inherit; padding: 3px 6px; background: #f1e9d6; color: var(--paper-ink); border: 1px solid var(--paper-faint); }
+
+  .survey { border-top: 1px solid rgba(42,34,24,0.2); margin-top: 16px; padding-top: 14px; }
+  .survey .q { font-size: 15px; margin: 8px 0; }
+  .scale { display: flex; gap: 6px; flex-wrap: wrap; }
+  .scale button { padding: 6px 13px; font-size: 14px; }
+  .scale button.on { background: var(--paper-ink); color: var(--paper); }
+  .ends { display: flex; justify-content: space-between; width: 252px; max-width: 100%; font-size: 12px; color: var(--paper-faint); margin-top: 4px; }
+
+  /* Inventory bar */
+  #inv {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(5,4,3,0.7); border: 1px solid var(--line); padding: 8px 12px;
+  }
+  #inv .slot {
+    width: 58px; height: 58px; border: 1px solid rgba(228,217,191,0.25); background: rgba(228,217,191,0.04);
+    display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; color: var(--paper);
+  }
+  #inv .slot:hover { background: rgba(228,217,191,0.1); border-color: rgba(228,217,191,0.5); }
+  #inv .slot.sel { border-color: var(--bulb); box-shadow: 0 0 10px rgba(242,212,155,0.45); }
+  #inv .slot.pop { animation: pop 0.6s ease-out; }
+  @keyframes pop { 0% { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+  #inv .meta { display: flex; flex-direction: column; align-items: center; min-width: 64px; font-size: 13px; line-height: 1.5; padding-left: 6px; border-left: 1px solid var(--line); }
+  #inv .meta .room { opacity: 0.6; letter-spacing: 0.15em; }
+  #inv .meta .time { font-size: 17px; }
+
+  #hud { position: fixed; top: 14px; left: 14px; z-index: 6; font-size: 12.5px; line-height: 1.65; background: rgba(5,4,3,0.7); border: 1px solid var(--line); padding: 10px 14px; min-width: 230px; }
+  #hud .row { display: flex; justify-content: space-between; gap: 18px; }
+  #hud .k { opacity: 0.6; }
+  #hud .warn { color: #e08a78; }
+  #hud .tip { opacity: 0.45; font-size: 12px; margin-top: 6px; }
+
+  #center { position: fixed; left: 50%; top: 58%; transform: translate(-50%, -50%); z-index: 6; text-align: center; pointer-events: none; transition: opacity 1.2s ease; width: 90vw; }
+  #center .big { font-size: 64px; font-weight: 300; text-shadow: 0 0 24px rgba(0,0,0,0.9); }
+  #center .small { font-size: 17px; letter-spacing: 0.06em; margin-top: 10px; text-shadow: 0 0 12px rgba(0,0,0,0.9); }
+
+  #sim { position: fixed; right: 14px; top: 14px; z-index: 6; font-size: 13px; line-height: 1.6; background: rgba(5,4,3,0.7); border: 1px solid var(--line); padding: 10px 14px; }
+  #sim input { width: 160px; vertical-align: middle; accent-color: var(--bulb); }
+  #sim .tip { opacity: 0.55; font-size: 12px; max-width: 230px; }
+  #sim .simRow { margin-top: 8px; }
+  #sim .simBtn { margin-top: 6px; width: 100%; padding: 7px 10px; font-size: 13px; color: var(--paper); border-color: rgba(228,217,191,0.5); }
+  .rules { margin: 6px 0 10px; }
+  .note .rules .rulesTitle { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+  .rules ul { margin: 0 0 0 20px; }
+  .rules li { font-size: 14.5px; line-height: 1.65; margin-bottom: 3px; }
+  .note .warnText { color: var(--blood); font-size: 13px; line-height: 1.6; border-left: 3px solid var(--blood); padding-left: 10px; margin-top: 4px; }
+  .idRow { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-size: 14px; }
+  .idRow input, .surveyText, .settings select {
+    font: inherit; padding: 6px 8px; background: #f1e9d6; border: 1px solid var(--paper-faint); color: var(--paper-ink);
+  }
+  .idRow input { width: 130px; }
+  .surveyText { width: 100%; font-size: 14px; }
+  .settings select { width: 100%; padding: 3px 4px; font-size: 13px; }
+  #btnPause {
+    position: fixed; right: 16px; bottom: 18px; z-index: 7; width: 46px; height: 46px; padding: 0;
+    color: var(--paper); border: 1px solid var(--line); background: rgba(5,4,3,0.7); font-size: 15px; letter-spacing: 1px;
+  }
+  #btnPause:hover { background: rgba(228,217,191,0.15); border-color: rgba(228,217,191,0.5); color: var(--paper); }
+  .recBox { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(42,34,24,0.2); }
+  .recBox h3 { font-size: 13px; font-weight: 600; color: var(--paper-ink); margin-bottom: 4px; }
+  .recRow { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; margin-top: 6px; color: var(--paper-ink); font-size: 13px; }
+  .recRow button { padding: 3px 8px; font-size: 12px; }
+  .recRow button.recOn { background: var(--blood); border-color: var(--blood); color: var(--paper); }
+  .recRow .has { color: var(--paper-faint); font-size: 11px; margin-left: 4px; }
+  #sim .simBtn.on, #sim .simBtn:hover { background: rgba(242,212,155,0.2); border-color: var(--bulb); color: var(--paper); }
+
+  @media (max-width: 520px) { .note { padding: 36px 22px 24px; } .note h1 { font-size: 28px; } #center .big { font-size: 48px; } #inv .slot { width: 46px; height: 46px; } }
+  @media (prefers-reduced-motion: reduce) { #center { transition: none; } #inv .slot.pop { animation: none; } }
+</style>
+</head>
+<body>
+
+<canvas id="room"></canvas>
+
+<div class="screen" id="startScreen">
+  <div class="note">
+    <button class="langBtn" id="btnLang"></button>
+    <h1 data-i18n="title"></h1>
+    <p data-i18n="intro1"></p>
+    <p data-i18n="intro2"></p>
+    <div class="rules" id="rulesBox">
+      <p class="rulesTitle" data-i18n="rulesTitle"></p>
+      <ul><li data-i18n="rule1"></li><li data-i18n="rule2"></li><li data-i18n="rule3"></li><li data-i18n="rule4"></li></ul>
+    </div>
+    <p class="faint" data-i18n="setup"></p>
+    <p class="warnText" data-i18n="warn"></p>
+    <div class="idRow"><label for="playerId" data-i18n="pid"></label><input id="playerId" type="text" placeholder="P01" maxlength="20" autocomplete="off"></div>
+    <div class="actions">
+      <button class="main" id="btnConnect" data-i18n="connect"></button>
+      <button id="btnSim" data-i18n="sim"></button>
+    </div>
+    <div class="error" id="startError"></div>
+    <details>
+      <summary data-i18n="settings"></summary>
+      <div class="settings">
+        <label for="cfgCondition" data-i18n="sCondition"></label><select id="cfgCondition"><option value="bio" data-i18n="condBio"></option><option value="control" data-i18n="condCtrl"></option></select>
+        <label for="cfgRules" data-i18n="sRules"></label><input type="checkbox" id="cfgRules" checked>
+        <label for="cfgCalib" data-i18n="sCalib"></label><input type="number" id="cfgCalib" value="60" min="10" max="180">
+        <label for="cfgTime" data-i18n="sTime"></label><input type="number" id="cfgTime" value="600" min="60" max="3600">
+        <label for="cfgDanger" data-i18n="sDanger"></label><input type="number" id="cfgDanger" value="12" min="5" max="60">
+        <label for="cfgDangerSec" data-i18n="sDangerSec"></label><input type="number" id="cfgDangerSec" value="8" min="3" max="120">
+        <label for="cfgDangerLose" data-i18n="sDangerLose"></label><input type="checkbox" id="cfgDangerLose" checked>
+        <label for="cfgRange" data-i18n="sRange"></label><input type="number" id="cfgRange" value="6" min="5" max="60">
+        <label for="cfgDead" data-i18n="sDead"></label><input type="number" id="cfgDead" value="1" min="0" max="20">
+        <label for="cfgTau" data-i18n="sTau"></label><input type="number" id="cfgTau" value="3" min="0.5" max="20" step="0.5">
+        <label for="cfgMargin" data-i18n="sMargin"></label><input type="number" id="cfgMargin" value="5" min="0" max="30">
+        <label for="cfgBreath" data-i18n="sBreath"></label><input type="checkbox" id="cfgBreath" checked>
+        <label for="cfgSlow" data-i18n="sSlow"></label><input type="number" id="cfgSlow" value="8" min="3" max="20">
+        <label for="cfgScares" data-i18n="sScares"></label><input type="text" id="cfgScares" value="" placeholder="e.g. 90, 300">
+        <label for="cfgVoice" data-i18n="sVoice"></label><input type="checkbox" id="cfgVoice" checked>
+        <label for="cfgLowFlash" data-i18n="sLowFlash"></label><input type="checkbox" id="cfgLowFlash">
+        <label for="cfgHorror" data-i18n="sHorror"></label><input type="checkbox" id="cfgHorror" checked>
+      </div>
+      <div class="recBox">
+        <h3 data-i18n="recTitle"></h3>
+        <div class="faint" data-i18n="recHint"></div>
+        <div id="recList"></div>
+        <div class="error" id="recError"></div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="screen hidden" id="endScreen">
+  <div class="note">
+    <h1 id="endTitle"></h1>
+    <p id="endText"></p>
+    <p class="faint" id="endStats"></p>
+    <div class="survey">
+      <div id="q0Box">
+        <p class="q" data-i18n="q0"></p>
+        <div class="scale" id="q0"><button data-v="yes" data-i18n="yes"></button><button data-v="unsure" data-i18n="unsure"></button><button data-v="no" data-i18n="no"></button></div>
+        <p class="q" data-i18n="q0b"></p>
+        <input type="text" id="q0b" class="surveyText" maxlength="200" autocomplete="off">
+      </div>
+      <div id="q0aBox">
+        <p class="q" data-i18n="q0a"></p>
+        <div class="scale" id="q0a"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
+        <div class="ends"><span data-i18n="q0al"></span><span data-i18n="q0ar"></span></div>
+      </div>
+      <p class="q" data-i18n="q1"></p>
+      <div class="scale" id="q1"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
+      <div class="ends"><span data-i18n="q1l"></span><span data-i18n="q1r"></span></div>
+      <p class="q" data-i18n="q2"></p>
+      <div class="scale" id="q2"><button data-v="yes" data-i18n="yes"></button><button data-v="maybe" data-i18n="maybe"></button><button data-v="no" data-i18n="no"></button></div>
+      <p class="faint" id="surveyThanks" style="margin-top:10px"></p>
+    </div>
+    <div class="actions">
+      <button class="main" id="btnExport" data-i18n="export"></button>
+      <button id="btnAgain" data-i18n="again"></button>
+      <button id="btnRecalib" data-i18n="recalib"></button>
+      <button id="btnNext" data-i18n="nextPlayer"></button>
+    </div>
+  </div>
+</div>
+
+<div class="screen hidden" id="pauseScreen">
+  <div class="note">
+    <h1 data-i18n="pausedTitle"></h1>
+    <p class="faint" data-i18n="pausedText"></p>
+    <div class="actions">
+      <button class="main" id="btnResume" data-i18n="resume"></button>
+      <button id="btnQuit" data-i18n="quit"></button>
+    </div>
+  </div>
+</div>
+<button id="btnPause" class="hidden" aria-label="Pause">❚❚</button>
+
+<div id="inv" class="hidden">
+  <div id="slots" style="display:flex;gap:8px"></div>
+  <div class="meta"><span class="room" id="invRoom">I</span><span class="time" id="invTime">10:00</span></div>
+</div>
+<div id="hud" class="hidden"></div>
+<div id="center"><div class="big" id="centerBig"></div><div class="small" id="centerSmall"></div></div>
+<div id="sim" class="hidden">
+  <div><span data-i18n="simHR"></span> <b id="simVal">70</b> bpm</div>
+  <div class="tip"><span data-i18n="simRest"></span> <span id="simRestVal">70</span> bpm</div>
+  <input type="range" id="simSlider" min="50" max="160" value="70" aria-label="Simulated heart rate">
+  <div class="tip" data-i18n="simTip"></div>
+  <button class="simBtn" id="btnBreath" data-i18n="simHold"></button>
+  <div class="simRow"><span data-i18n="simFog"></span> <b id="fogVal">100</b>%</div>
+  <input type="range" id="fogSlider" min="0" max="100" value="100" aria-label="Mirror fog">
+</div>
+
+<script>
+"use strict";
+/* =========================================================
+   1. Text (English / 中文)
+   ========================================================= */
+const STR = {
+  en: {
+    lang: "中文", title: "Three Doors",
+    intro1: "Three rooms. Three locked doors.",
+    intro2: "Find your way out before the bulb burns out.",
+    setup: "Before you start: wear the Polar H10 with the electrodes wet, and close the Polar app on your phone. After connecting, sit still for about a minute while the house settles. Click things to look closer.",
+    connect: "Connect strap and start", sim: "Try without a strap",
+    warn: "Warning: this game has flashing lights and sudden loud sounds. Please don't play if you have photosensitive epilepsy or a heart condition. You can pause or quit at any time with Esc.",
+    pid: "Player ID",
+    rulesTitle: "How to play",
+    rule1: "Your heartbeat controls the light. The faster it beats, the darker the room gets, and in the dark you can't read the clues.",
+    rule2: "Slow breathing helps, and one of the rooms needs it.",
+    rule3: "If your heart races for too long, the light goes out and you lose.",
+    rule4: "Solve the puzzle in each room to open its door. Get through all three doors before time runs out.",
+    sRules: "Explain the rules to players",
+    hintRules: "Keep the light on. Find a way out.",
+    q0a: "Did you feel you could control the light with your heartbeat and breathing?", q0al: "Not at all", q0ar: "Completely",
+    sCondition: "Biofeedback", condBio: "On (heart rate and breathing)", condCtrl: "Off (control: scripted)",
+    sLowFlash: "Reduce flashing",
+    sHorror: "Extra horror (figure in the dark, knocking, writing on the walls)",
+    wall1: "IT SEES YOU", wall2: "DON'T TURN AROUND", wall3: "IT'S TOO LATE",
+    hBaseUsed: "Baseline used",
+    q0: "Did you notice the room reacting to you?", unsure: "Not sure",
+    q0b: "If so, what do you think it was reacting to?",
+    nextPlayer: "Next player",
+    unsaved: "This player's data hasn't been exported yet. Continue without exporting?",
+    pausedTitle: "Paused", pausedText: "The clock has stopped. Take your time.", resume: "Resume", quit: "Quit",
+    quitTitle: "You left the house.", quitText: "You stopped after {t}, in room {k} of 3.",
+    settings: "Game settings (for the researcher)",
+    sCalib: "Calibration length (s)", sTime: "Time limit for all rooms (s)",
+    sDanger: "Panic threshold: baseline + (bpm)", sDangerSec: "Seconds above threshold before losing", sDangerLose: "Lose when above threshold too long",
+    sRange: "Darkest at baseline + (bpm)", sDead: "No darkening within baseline + (bpm)", sTau: "Heart rate smoothing (s)",
+    sMargin: "Mirror without breathing sensor: clears when HR ≤ baseline + (bpm)",
+    sBreath: "Use breathing (H10 motion sensor)", sSlow: "Slow breathing: at most (breaths/min)",
+    sScares: "Extra timed scares (s into the game)",
+    noBT: "Bluetooth isn't available on this page. Open it in Chrome or Edge on a computer, through http://localhost (not by double-clicking the file).",
+    noDevice: "No device was selected. Click connect again and choose Polar H10 in the pop-up.",
+    waitBig: "…", waitSmall: "Waiting for the strap. Check that it's on and the electrodes are wet.",
+    calibSmall: "Sit still. The house is settling.", hint: "Find a way out.",
+    winTitle: "You got out.", winText: "Time in the house: {t}.",
+    timeTitle: "The bulb burned out.", timeText: "You reached room {k} of 3.",
+    panicTitle: "The light went out.", panicText: "You lasted {t}, and reached room {k} of 3.",
+    stats: "Resting heart rate {b} bpm, {s} scares, {r} data rows recorded.",
+    simPanic: "Test mode: the game ended because heart rate stayed above {x} bpm for {y} s.",
+    q1: "Did that feel more like a game or like training?", q1l: "A game", q1r: "Training",
+    q2: "Would you play it again?", yes: "Yes", maybe: "Maybe", no: "No",
+    thanks: "Thanks. Your answers are saved with the data.",
+    export: "Export data (CSV)", again: "Play again", recalib: "Recalibrate and play",
+    simHR: "Simulated heart rate", simRest: "Resting (slider):", simTip: "↑ / ↓ resting heart rate. Scares push it up for a while, then it settles back. Breathing: hold Space (or the button) 2–3 s to breathe in, then let go for 3–4 s to breathe out.",
+    simHold: "Hold to breathe in", simFog: "Mirror fog",
+    sVoice: "Voice lines",
+    recTitle: "Record your own voice lines",
+    recHint: "Each recording is played back slowed, low, whispered and echoing. Recordings stay in this browser. Speak slowly and quietly, about a hand's width from the mic.",
+    rec: "Record", stop: "Stop", play: "Play", del: "Delete", saved: "recorded",
+    micErr: "The microphone isn't available. Open the page through http://localhost and allow microphone access.",
+    v_start: "Find the way out.", v_mirror: "Look at the mirror.", v_breath: "Control your breathing.", v_clock: "Listen to the clock.",
+    v_nothing: ["Not there.", "Nothing here.", "Look somewhere else.", "Keep looking."],
+    v_dark: "I can't see.", v_locked: "It's locked.",
+    itemNote: "Torn note", itemKey1: "Small iron key", itemKey3: "Brass key",
+    hCond: "Condition", hMode: "Mode", hDevice: "Strap", hSimMode: "Simulated", hConn: "Connection", hBreathSrc: "Breathing sensor",
+    hHR: "Heart rate", hSmooth: "Smoothed", hBase: "Baseline", hDangerLine: "Panic line", hStress: "Stress", hLight: "Light",
+    hRmssd: "HRV (RMSSD)", hBreath: "Breathing", hExhale: "Exhale", hSlow: "slow", hRoom: "Room", hFog: "Mirror fog",
+    hDanger: "Panic timer", hLeft: "Time left",
+    hNoContact: "Poor strap contact. Wet the electrodes and tighten the strap.", hStale: "No data for over 5 seconds.",
+    hTip: "H hide panel, E export, F full screen, B retry breathing, Esc close view",
+    measuring: "measuring", connected: "Connected", connecting: "Connecting…", reconnecting: "Disconnected, retry {i}…",
+    reconFail: "Reconnect failed. Reload the page.", notConnected: "Not connected",
+    accOff: "off", accOn: "motion sensor", accFail: "unavailable (heart rate only) – press B to retry", accRetry: "connecting…", accSim: "Space key", accFrame: "unsupported data format"
+  },
+  zh: {
+    lang: "English", title: "三扇门",
+    intro1: "三个房间，三扇锁着的门。",
+    intro2: "在灯泡烧坏之前，找到出去的路。",
+    setup: "开始前：戴好 Polar H10（电极处用水沾湿），关掉手机上的 Polar App。连接后请静坐约一分钟，等屋子安静下来。点击物品可以凑近查看。",
+    connect: "连接心率带并开始", sim: "无设备试玩",
+    warn: "提示：游戏中有闪烁的灯光和突然的巨响。如果你有光敏性癫痫或心脏方面的疾病，请不要游玩。你可以随时按 Esc 暂停或退出。",
+    pid: "玩家编号",
+    rulesTitle: "玩法",
+    rule1: "你的心跳控制着灯光。心跳越快，房间越暗；太暗时，你会看不清线索。",
+    rule2: "慢慢呼吸会有帮助，其中一个房间需要用到它。",
+    rule3: "如果心跳持续过快，灯就会熄灭，游戏失败。",
+    rule4: "解开每个房间的谜题来打开门，在时间用完前穿过三扇门。",
+    sRules: "向玩家说明规则",
+    hintRules: "让灯亮着，找到出去的路。",
+    q0a: "你觉得自己能用心跳和呼吸控制灯光吗？", q0al: "完全不能", q0ar: "完全可以",
+    sCondition: "生理反馈", condBio: "开启（心率和呼吸）", condCtrl: "关闭（对照组：固定脚本）",
+    sLowFlash: "减少闪烁",
+    sHorror: "额外恐怖元素（黑暗中的黑影、敲门声、墙上的字）",
+    wall1: "它看见你了", wall2: "别回头", wall3: "太迟了",
+    hBaseUsed: "实际使用的基线",
+    q0: "你有没有注意到房间在对你做出反应？", unsure: "不确定",
+    q0b: "如果有，你觉得它是在对什么做出反应？",
+    nextPlayer: "下一位玩家",
+    unsaved: "这位玩家的数据还没有导出。确定不导出就继续吗？",
+    pausedTitle: "已暂停", pausedText: "时间已经停止，不用着急。", resume: "继续", quit: "退出",
+    quitTitle: "你离开了屋子。", quitText: "你在 {t} 后停下，当时在第 {k} 个房间（共 3 个）。",
+    settings: "游戏参数（研究者使用）",
+    sCalib: "校准时长（秒）", sTime: "三个房间的总时间限制（秒）",
+    sDanger: "失控阈值：基线 + 多少 bpm", sDangerSec: "高于阈值多少秒判定失败", sDangerLose: "持续高于阈值时判定失败",
+    sRange: "高于基线多少 bpm 时最暗", sDead: "高于基线多少 bpm 内不变暗", sTau: "心率平滑时间（秒）",
+    sMargin: "没有呼吸数据时：心率 ≤ 基线 + 多少 bpm 镜子才会变清",
+    sBreath: "使用呼吸（H10 运动传感器）", sSlow: "慢呼吸：每分钟不超过几次",
+    sScares: "额外的定时惊吓（第几秒）",
+    noBT: "这个页面现在无法使用蓝牙。请用电脑上的 Chrome 或 Edge 打开，并通过 http://localhost 访问（不要直接双击打开文件）。",
+    noDevice: "没有选择设备。请再点一次连接，并在弹窗中选择 Polar H10。",
+    waitBig: "…", waitSmall: "等待心率带数据，请确认已戴好并沾湿电极",
+    calibSmall: "静坐。屋子正在安静下来。", hint: "找到出去的路。",
+    winTitle: "你逃出去了。", winText: "你在屋子里待了 {t}。",
+    timeTitle: "灯泡烧坏了。", timeText: "你走到了第 {k} 个房间（共 3 个）。",
+    panicTitle: "灯灭了。", panicText: "你坚持了 {t}，走到了第 {k} 个房间（共 3 个）。",
+    stats: "静息心率 {b} bpm，经历惊吓 {s} 次，共记录 {r} 条数据。",
+    simPanic: "测试模式：心率持续高于 {x} bpm 达 {y} 秒，所以游戏结束。",
+    q1: "刚才的体验更像游戏，还是更像训练？", q1l: "游戏", q1r: "训练",
+    q2: "你还会再玩吗？", yes: "会", maybe: "也许", no: "不会",
+    thanks: "谢谢，你的回答已和数据一起保存。",
+    export: "导出数据（CSV）", again: "再玩一次", recalib: "重新校准再玩",
+    simHR: "模拟心率", simRest: "静息值（滑块）：", simTip: "↑ / ↓ 调静息心率。惊吓会让心率暂时升高，之后慢慢回落。呼吸：按住空格（或下面的按钮）2–3 秒吸气，松开 3–4 秒呼气。",
+    simHold: "按住＝吸气", simFog: "镜子雾气",
+    sVoice: "语音提示",
+    recTitle: "录制你自己的配音",
+    recHint: "录音会被处理成放慢、低沉、带耳语和回声的效果播放。录音只保存在这个浏览器里。说话时放慢、压低声音，离麦克风一个手掌的距离。",
+    rec: "录音", stop: "停止", play: "试听", del: "删除", saved: "已录",
+    micErr: "无法使用麦克风。请通过 http://localhost 打开页面，并允许使用麦克风。",
+    v_start: "找到出去的路。", v_mirror: "看看镜子。", v_breath: "控制你的呼吸。", v_clock: "听听那座钟。",
+    v_nothing: ["不在那里。", "这里什么也没有。", "看看别的地方。", "继续找。"],
+    v_dark: "我看不见。", v_locked: "锁住了。",
+    itemNote: "撕下的纸条", itemKey1: "小铁钥匙", itemKey3: "黄铜钥匙",
+    hCond: "实验条件", hMode: "模式", hDevice: "设备", hSimMode: "模拟", hConn: "连接", hBreathSrc: "呼吸来源",
+    hHR: "当前心率", hSmooth: "平滑心率", hBase: "静息基线", hDangerLine: "失控线", hStress: "紧张度", hLight: "亮度",
+    hRmssd: "HRV (RMSSD)", hBreath: "呼吸", hExhale: "本次呼气", hSlow: "慢", hRoom: "房间", hFog: "镜子雾气",
+    hDanger: "失控计时", hLeft: "剩余时间",
+    hNoContact: "胸带接触不良，请把电极沾湿并绑紧", hStale: "超过 5 秒没有收到数据",
+    hTip: "H 隐藏面板　E 导出　F 全屏　B 重试呼吸　Esc 关闭特写",
+    measuring: "测量中", connected: "已连接", connecting: "连接中…", reconnecting: "连接断开，第 {i} 次重连…",
+    reconFail: "重连失败，请刷新页面", notConnected: "未连接",
+    accOff: "关闭", accOn: "运动传感器", accFail: "不可用（只用心率）– 按 B 重试", accRetry: "连接中…", accSim: "空格键", accFrame: "数据格式不支持"
+  }
+};
+let lang = "en";
+const S = () => STR[lang];
+const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+function applyLang() {
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.title = S().title;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = S()[el.dataset.i18n]; });
+  $("btnLang").textContent = S().lang;
+  renderInventory();
+  if (typeof renderRecList === "function") renderRecList();
+}
+
+/* =========================================================
+   2. Helpers
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const median = arr => { const s = [...arr].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const mmss = sec => { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
+const inRect = (p, r) => p.x >= r[0] && p.x <= r[0] + r[2] && p.y >= r[1] && p.y <= r[1] + r[3];
+const ROMAN = ["I", "II", "III"];
+
+/* =========================================================
+   3. State and config
+   ========================================================= */
+let cfg = {};
+let mode = null;              // 'device' | 'sim'
+let state = "menu";           // 'menu' | 'calibrating' | 'playing' | 'won' | 'lost'
+let endReason = null;
+let latestHR = null, smoothHR = null, baseline = null;
+let lastPacketAt = 0, contactOK = true;
+let calibSamples = [], firstPacketAt = null;
+let playElapsed = 0, stingCount = 0, extraScareIdx = 0;
+let inDanger = false, dangerTime = 0;
+let visStress = 0, baseLight = 1, lightNow = 1;
+let connKey = "notConnected", connArg = {};
+let hudVisible = false, hintUntil = 0;
+let escapeAnim = 0, bulbOut = 0;
+let survey = {};
+
+let roomIdx = 0;
+let rooms = [];
+let inventory = [], selected = null;
+let panel = null;             // open close-up view
+let transition = null;        // { t, to }
+let scare = null;             // { type, t }
+let ripples = [];
+let dragHand = null;
+let paused = false, ctrlSpike = 0;
+const hrWin = [];            // recent heart-rate samples: { t, hr }
+let riseBoost = 0;           // extra tension when heart rate jumps quickly (a startle)
+let peek = null, nextPeekAt = 0, nextKnockAt = 0, glitchUntil = 0, beatPulse = 0;
+let participant = "", runNo = 0, unsavedEvents = false;
+
+function readConfig() {
+  const n = id => parseFloat($(id).value);
+  cfg = {
+    calibSec: n("cfgCalib"), timeLimit: n("cfgTime"),
+    danger: n("cfgDanger"), dangerSec: Math.max(1, n("cfgDangerSec")), dangerLose: $("cfgDangerLose").checked,
+    rangeBpm: Math.max(1, n("cfgRange")), deadzone: n("cfgDead"), tau: Math.max(0.1, n("cfgTau")),
+    margin: n("cfgMargin"), breath: $("cfgBreath").checked, slow: n("cfgSlow"),
+    scares: $("cfgScares").value.split(/[,，\s]+/).map(Number).filter(v => v > 0).sort((a, b) => a - b),
+    voice: $("cfgVoice").checked,
+    lowFlash: $("cfgLowFlash").checked,
+    rules: $("cfgRules").checked,
+    horror: $("cfgHorror").checked,
+    control: $("cfgCondition").value === "control"
+  };
+}
+
+function newRooms() {
+  // Room 1: a 4-digit code written on the wallpaper
+  let code; do { code = [0, 1, 2, 3].map(() => randInt(0, 9)); } while (code.join("") === "0000");
+  const spots = [[250, 610], [560, 250], [1010, 175], [1510, 590]].sort(() => Math.random() - 0.5);
+  // Room 2: four symbols revealed in the mirror
+  const pool = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
+  const symbols = pool.slice(0, 4);
+  // Room 3: a time drawn on the note
+  let th, tm; do { th = randInt(1, 12); tm = randInt(0, 11) * 5; } while (th === 12 && tm === 0);
+  return [
+    { code, spots, wheels: [0, 0, 0, 0], drawerUnlocked: false, drawerOpening: false, drawer: 0, noteTaken: false, keyTaken: false,
+      doorUnlocked: false, opening: false, door: 0, shake: 0 },
+    { symbols, slots: [5, 5, 5, 5], fog: 1, revealed: false, solved: false, doorUnlocked: false, opening: false, door: 0, shake: 0 },
+    { target: { h: th, m: tm }, h: 12, m: 0, sec: 0, pend: 1, pendShown: 0, solved: false, caseOpening: false, caseAnim: 0, keyTaken: false,
+      doorUnlocked: false, opening: false, door: 0, shake: 0 }
+  ];
+}
+
+/* Data log */
+const log = [];
+const t0 = performance.now();
+function logRow(extra = {}) {
+  const br = breathRate();
+  if (extra.event) unsavedEvents = true;   // heart-rate rows alone don't count as unsaved work
+  log.push({
+    participant, run: runNo, condition: cfg.control ? "control" : "biofeedback", rules: cfg.rules ? "shown" : "hidden",
+    t: ((performance.now() - t0) / 1000).toFixed(2), state, room: roomIdx + 1,
+    hr: latestHR ?? "", smooth_hr: smoothHR != null ? smoothHR.toFixed(1) : "", baseline: baseline != null ? baseline.toFixed(1) : "",
+    baseline_used: baselineUsed() != null ? baselineUsed().toFixed(1) : "",
+    rr_ms: extra.rr ? extra.rr.map(v => v.toFixed(0)).join(";") : "", rmssd: rmssd() != null ? rmssd().toFixed(1) : "",
+    breath_rate: br != null ? br.toFixed(1) : "", stress: visStress.toFixed(3), light: baseLight.toFixed(2),
+    fog: rooms[1] ? rooms[1].fog.toFixed(2) : "", danger_time: dangerTime.toFixed(1),
+    time_left: state === "playing" ? (cfg.timeLimit - playElapsed).toFixed(1) : "", event: extra.event || ""
+  });
+}
+
+/* =========================================================
+   4. Polar H10: heart rate + accelerometer
+   ========================================================= */
+const PMD_SERVICE = "fb005c80-02e7-f387-1cad-8acd2d8df0c8";
+const PMD_CTRL    = "fb005c81-02e7-f387-1cad-8acd2d8df0c8";
+const PMD_DATA    = "fb005c82-02e7-f387-1cad-8acd2d8df0c8";
+let device = null;
+
+async function connectH10() {
+  if (!window.isSecureContext || !navigator.bluetooth) throw new Error(S().noBT);
+  device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Polar H10" }], optionalServices: ["heart_rate", PMD_SERVICE] });
+  device.addEventListener("gattserverdisconnected", onDisconnected);
+  await connectGatt();
+}
+let gattServer = null, accRetries = 0;
+const listened = new WeakSet();   // avoid adding the same listener twice after a reconnect
+function listenOnce(ch, fn) { if (!listened.has(ch)) { ch.addEventListener("characteristicvaluechanged", fn); listened.add(ch); } }
+
+async function connectGatt() {
+  connKey = "connecting";
+  const server = await device.gatt.connect();
+  gattServer = server;
+  const service = await server.getPrimaryService("heart_rate");
+  const ch = await service.getCharacteristic("heart_rate_measurement");
+  listenOnce(ch, e => onPacket(parseHR(e.target.value)));
+  await ch.startNotifications();
+  connKey = "connected";
+  if (cfg.breath) { accRetries = 0; setTimeout(() => startAcc(server), 400); }   // give the heart-rate stream a moment first
+}
+async function onDisconnected() {
+  logRow({ event: "disconnected" });
+  for (let i = 1; i <= 5; i++) {
+    connKey = "reconnecting"; connArg = { i };
+    await sleep(1000 * i);
+    try { await connectGatt(); logRow({ event: "reconnected" }); return; } catch (e) { /* retry */ }
+  }
+  connKey = "reconFail";
+}
+function parseHR(dv) {
+  const flags = dv.getUint8(0);
+  let i = 1, hr;
+  if (flags & 0x01) { hr = dv.getUint16(i, true); i += 2; } else { hr = dv.getUint8(i); i += 1; }
+  const contactSupported = !!(flags & 0x04), contactDetected = !!(flags & 0x02);
+  if (flags & 0x08) i += 2;
+  const rr = [];
+  if (flags & 0x10) while (i + 1 < dv.byteLength) { rr.push(dv.getUint16(i, true) / 1024 * 1000); i += 2; }
+  return { hr, rr, contactOk: !contactSupported || contactDetected };
+}
+/* If the player's heart rate settles below the calibrated baseline, use the lower value,
+   so a baseline measured while still nervous doesn't make the game too lenient. */
+function baselineUsed() {
+  if (baseline == null) return null;
+  const now = performance.now();
+  const recent = hrWin.filter(x => now - x.t < 90000).map(x => x.hr).sort((a, b) => a - b);
+  if (state !== "playing" || recent.length < 20) return baseline;
+  return Math.min(baseline, recent[Math.floor(recent.length * 0.5)]);
+}
+/* Average heart rate over a window that covers at least one whole breath.
+   Heart rate rises on each breath in and falls on each breath out (respiratory sinus arrhythmia),
+   and the swing gets much bigger with slow, deep breathing. Averaging over a full breath cancels it,
+   so calm, slow breathing no longer looks like tension. */
+function cycleMeanHR() {
+  const now = performance.now(), br = breathRate();
+  const win = clamp(Math.max(cfg.tau * 2.5, br ? 60 / br * 1.2 : 0), 3, 16);
+  const xs = hrWin.filter(x => now - x.t <= win * 1000);
+  if (!xs.length) return latestHR;
+  return xs.reduce((a, x) => a + x.hr, 0) / xs.length;
+}
+function onPacket({ hr, rr, contactOk }) {
+  if (!hr) return;
+  latestHR = hr; contactOK = contactOk; lastPacketAt = performance.now();
+  for (const v of rr) addRR(v);
+  if (state === "calibrating") { if (firstPacketAt == null) firstPacketAt = performance.now(); calibSamples.push(hr); }
+  const now = performance.now();
+  hrWin.push({ t: now, hr }); while (hrWin.length && now - hrWin[0].t > 120000) hrWin.shift();
+  // quick rise: compare with about 4 seconds ago
+  // A startle is a jump well above the recent average. While breathing slowly, heart rate naturally
+  // swings up on every breath in, so rises are ignored then.
+  const ph0 = phaseSeconds(), br0 = breathRate();
+  const slowNow = (br0 != null && br0 <= 10) || (ph0 > 2.5 && ph0 < 8);   // slow, deep breathing (a held breath doesn't count)
+  const prev = hrWin.filter(x => now - x.t > 2000 && now - x.t <= 12000);
+  if (!slowNow && prev.length >= 5) {
+    const m = prev.reduce((a, x) => a + x.hr, 0) / prev.length;
+    if (hr - m >= 7) riseBoost = Math.max(riseBoost, clamp((hr - m - 4) / 10, 0, 0.6));
+  }
+  logRow({ rr });
+}
+
+const rrBuf = [];
+let lastRawRR = null;
+function addRR(v) {
+  if (v < 300 || v > 2000) return;
+  const ok = lastRawRR == null || Math.abs(v - lastRawRR) / lastRawRR <= 0.2;
+  lastRawRR = v;
+  if (!ok) return;
+  rrBuf.push(v); if (rrBuf.length > 60) rrBuf.shift();
+}
+function rmssd() {
+  const s = rrBuf.slice(-30);
+  if (s.length < 5) return null;
+  let sum = 0; for (let i = 1; i < s.length; i++) sum += (s[i] - s[i - 1]) ** 2;
+  return Math.sqrt(sum / (s.length - 1));
+}
+
+/* Breathing from the chest strap's motion (Polar PMD accelerometer) */
+let breathSrcKey = "accOff";
+const acc = { n: 0, sx: 0, sy: 0, sz: 0, lp: [0, 0, 0], bl: [0, 0, 0], init: false, win: [], axis: 2, std: 0, clock: 0, lastAxisCheck: 0 };
+const bd = { state: -1, periods: [], lastUp: -1e9, exhaleStart: null, phaseStart: null, clock: 0, lastFeedAt: 0, wave: 0 };
+
+const ACC_START = new Uint8Array([0x02, 0x02, 0x00, 0x01, 0xC8, 0x00, 0x01, 0x01, 0x10, 0x00, 0x02, 0x01, 0x08, 0x00]); // ACC 200 Hz, 16 bit, 8 G
+const ACC_STOP = new Uint8Array([0x03, 0x02]);
+function retryAcc(reason) {
+  logRow({ event: "acc_problem: " + reason });
+  if (accRetries < 3 && gattServer && gattServer.connected) {
+    accRetries++;
+    breathSrcKey = "accRetry";
+    setTimeout(() => startAcc(gattServer), 1500);
+  } else breathSrcKey = "accFail";
+}
+async function startAcc(server) {
+  try {
+    const svc = await server.getPrimaryService(PMD_SERVICE);
+    const ctrl = await svc.getCharacteristic(PMD_CTRL);
+    const data = await svc.getCharacteristic(PMD_DATA);
+    listenOnce(ctrl, e => {
+      const v = e.target.value;
+      // response: F0, op code, measurement type, error code. 0 = OK, 6 = "already running" (also fine)
+      if (v.byteLength >= 4 && v.getUint8(0) === 0xF0 && v.getUint8(1) === 0x02) {
+        const err = v.getUint8(3);
+        if (err === 0 || err === 6) { breathSrcKey = "accOn"; logRow({ event: "acc_started" }); }
+        else retryAcc("start error code " + err);
+      }
+    });
+    listenOnce(data, e => parseAcc(e.target.value));
+    await ctrl.startNotifications();
+    await data.startNotifications();
+    const write = b => ctrl.writeValueWithResponse ? ctrl.writeValueWithResponse(b) : ctrl.writeValue(b);
+    try { await write(ACC_STOP); } catch (e) { /* nothing was running */ }   // clear a stream left over from an earlier page
+    await sleep(200);
+    await write(ACC_START);
+    if (breathSrcKey !== "accOn") breathSrcKey = "accRetry";   // confirmed when the device answers or data arrives
+  } catch (e) {
+    retryAcc(e && e.message ? e.message : String(e));
+  }
+}
+function parseAcc(dv) {
+  if (dv.byteLength < 11 || dv.getUint8(0) !== 0x02) return;
+  const ft = dv.getUint8(9);
+  if (ft & 0x80) { breathSrcKey = "accFrame"; return; }
+  if ((ft === 0x01 || ft === 0x00) && breathSrcKey !== "accOn") breathSrcKey = "accOn";
+  if (ft === 0x01) for (let i = 10; i + 5 < dv.byteLength; i += 6) onAccSample(dv.getInt16(i, true), dv.getInt16(i + 2, true), dv.getInt16(i + 4, true));
+  else if (ft === 0x00) for (let i = 10; i + 2 < dv.byteLength; i += 3) onAccSample(dv.getInt8(i), dv.getInt8(i + 1), dv.getInt8(i + 2));
+  else breathSrcKey = "accFrame";
+}
+function onAccSample(x, y, z) {
+  acc.sx += x; acc.sy += y; acc.sz += z; acc.n++; acc.clock += 1 / 200;
+  if (acc.n < 8) return;
+  const v = [acc.sx / 8, acc.sy / 8, acc.sz / 8];
+  acc.sx = acc.sy = acc.sz = 0; acc.n = 0;
+  if (!acc.init) { acc.lp = [...v]; acc.bl = [...v]; acc.init = true; }
+  const hp = [];
+  for (let k = 0; k < 3; k++) { acc.lp[k] += (v[k] - acc.lp[k]) * 0.161; acc.bl[k] += (acc.lp[k] - acc.bl[k]) * 0.0075; hp[k] = acc.lp[k] - acc.bl[k]; }
+  acc.win.push(hp); if (acc.win.length > 250) acc.win.shift();   // last 10 s
+  if (acc.clock - acc.lastAxisCheck > 1 && acc.win.length > 50) {
+    acc.lastAxisCheck = acc.clock;
+    const vars = [0, 1, 2].map(k => { const m = acc.win.reduce((s, r) => s + r[k], 0) / acc.win.length; return acc.win.reduce((s, r) => s + (r[k] - m) ** 2, 0) / acc.win.length; });
+    const best = vars.indexOf(Math.max(...vars));
+    if (vars[best] > 1.2 * vars[acc.axis]) acc.axis = best;
+    acc.std = Math.sqrt(vars[acc.axis]);
+  }
+  if (acc.win.length < 75 || !acc.std) return;   // 3 s warm-up
+  feedBreath(hp[acc.axis], acc.clock, acc.std);
+}
+function feedBreath(sig, t, std) {
+  const h = 0.15 * std;   // lower threshold: shallower breaths still count
+  bd.wave = clamp(sig / (2 * std), -1, 1);
+  bd.clock = t; bd.lastFeedAt = performance.now();
+  if (bd.state < 0 && sig > h) {
+    bd.state = 1; bd.exhaleStart = null; bd.phaseStart = t;
+    const p = t - bd.lastUp;
+    if (p >= 1.5) { if (p <= 20) { bd.periods.push(p); if (bd.periods.length > 4) bd.periods.shift(); } else bd.periods = []; bd.lastUp = t; }
+  } else if (bd.state > 0 && sig < -h) {
+    bd.state = -1; bd.exhaleStart = t; bd.phaseStart = t;
+  }
+}
+const breathLive = () => cfg.breath && performance.now() - bd.lastFeedAt < 3000 && (breathSrcKey === "accOn" || breathSrcKey === "accSim");
+function breathRate() {
+  if (!breathLive()) return null;
+  if (bd.clock - bd.lastUp > 15) return null;
+  const p = bd.periods.slice(-3);
+  if (p.length < 1) return null;   // one full breath is enough for a first estimate
+  return 60 / (p.reduce((a, b) => a + b, 0) / p.length);
+}
+const phaseSeconds = () => (breathLive() && bd.phaseStart != null) ? bd.clock - bd.phaseStart : 0;
+const exhaleSeconds = () => (breathLive() && bd.state < 0 && bd.exhaleStart != null) ? bd.clock - bd.exhaleStart : 0;
+
+/* Simulation */
+let simHR = 70, simSpike = 0, simTimer = null, simInhale = false, simBreathSig = -1;
+// simHR is the resting value set by the slider; simSpike is the extra beats from a scare, fading over ~10–20 s
+function setSimHR(v) { simHR = clamp(Math.round(v), 50, 160); $("simSlider").value = simHR; $("simRestVal").textContent = simHR; showSimHR(); }
+function showSimHR() { $("simVal").textContent = Math.round(simHR + simSpike); }
+function startSim() {
+  $("sim").classList.remove("hidden");
+  connKey = "connected"; breathSrcKey = cfg.breath ? "accSim" : "accOff";
+  if (simTimer) return;
+  simTimer = setInterval(() => { const hr = Math.round(simHR + simSpike + rand(-1, 1)); onPacket({ hr, rr: [60000 / hr + rand(-20, 20)], contactOk: true }); }, 1000);
+}
+$("simSlider").addEventListener("input", e => setSimHR(+e.target.value));
+
+/* Manual controls for testing without a strap */
+const btnBreath = $("btnBreath");
+const breathOn = e => { simInhale = true; btnBreath.classList.add("on"); e.preventDefault(); };
+const breathOff = () => { simInhale = false; btnBreath.classList.remove("on"); };
+btnBreath.addEventListener("pointerdown", breathOn);
+["pointerup", "pointerleave", "pointercancel"].forEach(ev => btnBreath.addEventListener(ev, breathOff));
+let fogDragging = false;
+const fogSlider = $("fogSlider");
+fogSlider.addEventListener("pointerdown", () => fogDragging = true);
+window.addEventListener("pointerup", () => fogDragging = false);
+fogSlider.addEventListener("input", e => {
+  if (!rooms[1]) return;
+  const M = rooms[1];
+  M.fog = clamp(+e.target.value / 100, 0, M.revealed ? 0.3 : 1);
+  $("fogVal").textContent = Math.round(M.fog * 100);
+});
+function syncFogSlider() {
+  if (!rooms[1] || fogDragging) return;
+  const v = Math.round(rooms[1].fog * 100);
+  fogSlider.value = v; $("fogVal").textContent = v;
+}
+
+/* =========================================================
+   Voice lines
+   Plays your own recording if voice/<key>.mp3 exists next to this file
+   (voice/zh/<key>.mp3 for Chinese; numbered files for lines with variants,
+   e.g. voice/nothing1.mp3 … nothing4.mp3). Otherwise the browser speaks it.
+   ========================================================= */
+let lastVoiceAt = 0, voices = [], voiceDuckUntil = 0;
+function loadVoices() { if ("speechSynthesis" in window) voices = speechSynthesis.getVoices(); }
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function pickVoice() {
+  const want = lang === "zh" ? "zh" : "en";
+  const list = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith(want));
+  const pref = lang === "zh" ? ["Yu-shu", "Tingting", "Xiaoxiao", "Google 普通话"] : ["Daniel", "Fred", "Google UK English Male", "Arthur", "Alex", "Male"];
+  for (const name of pref) { const v = list.find(x => x.name.includes(name)); if (v) return v; }
+  return list[0] || null;
+}
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang === "zh" ? "zh-CN" : "en-GB";
+  const v = pickVoice(); if (v) u.voice = v;
+  u.rate = 0.78; u.pitch = 0.3; u.volume = 1;      // slow and low
+  speechSynthesis.speak(u);
+}
+const VOICE_KEYS = ["start", "mirror", "breath", "clock", "dark", "locked", "nothing1", "nothing2", "nothing3", "nothing4"];
+function lineText(k) { const m = k.match(/^nothing(\d)$/); return m ? S().v_nothing[+m[1] - 1] : S()["v_" + k]; }
+const storeKey = k => `threeDoorsVoice:${lang}:${k}`;
+const voiceCache = new Map();
+
+/* Find a recording for this line: first one recorded in the browser, then a file in /voice */
+async function getVoiceBuffer(k) {
+  const ck = lang + ":" + k;
+  if (voiceCache.has(ck)) return voiceCache.get(ck);
+  let buf = null;
+  try {
+    let ab = null;
+    let stored = null; try { stored = localStorage.getItem(storeKey(k)); } catch (e) { /* storage off */ }
+    if (stored) ab = await (await fetch(stored)).arrayBuffer();
+    else if (location.protocol !== "file:") {
+      const r = await fetch(`voice/${lang === "zh" ? "zh/" : ""}${k}.mp3`);
+      if (r.ok) ab = await r.arrayBuffer();
+    }
+    if (ab) buf = await ac.decodeAudioData(ab);
+  } catch (e) { buf = null; }
+  voiceCache.set(ck, buf);
+  return buf;
+}
+
+/* A long dark reverb, generated */
+let impulse = null;
+function getImpulse() {
+  if (impulse) return impulse;
+  const len = Math.floor(ac.sampleRate * 3), b = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  return (impulse = b);
+}
+
+/* Rising "breath" before a line speaks */
+function preSwell(t) {
+  const n = ac.createBufferSource(); n.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.5;
+  f.frequency.setValueAtTime(300, t - 0.6); f.frequency.exponentialRampToValueAtTime(2200, t);
+  const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t - 0.6); gg.gain.exponentialRampToValueAtTime(0.1, t - 0.02); gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  n.connect(f).connect(gg).connect(master); n.start(t - 0.6, Math.random()); n.stop(t + 0.2);
+}
+
+/* Unintelligible murmur: filtered noise shaped into syllables, under the browser voice */
+function murmur(t, dur) {
+  const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+  const f1 = ac.createBiquadFilter(); f1.type = "bandpass"; f1.Q.value = 6;
+  const f2 = ac.createBiquadFilter(); f2.type = "bandpass"; f2.Q.value = 8;
+  const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t);
+  let tt = t;
+  while (tt < t + dur) {
+    const syl = rand(0.12, 0.24);
+    f1.frequency.setValueAtTime(rand(350, 800), tt); f2.frequency.setValueAtTime(rand(1100, 2400), tt);
+    gg.gain.exponentialRampToValueAtTime(rand(0.05, 0.1), tt + syl * 0.4);
+    gg.gain.exponentialRampToValueAtTime(0.004, tt + syl);
+    tt += syl + rand(0.02, 0.08);
+  }
+  gg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.1);
+  const rev = ac.createConvolver(); rev.buffer = getImpulse();
+  const rg = ac.createGain(); rg.gain.value = 0.6;
+  n.connect(f1); n.connect(f2); f1.connect(gg); f2.connect(gg);
+  gg.connect(master); gg.connect(rev).connect(rg).connect(master);
+  n.start(t); n.stop(tt + 0.2);
+}
+
+/* Haunted voice: slowed and lowered, a whispered double, a sub-octave shadow, tremolo, echo and long reverb */
+function hauntedPlay(buf) {
+  const t = ac.currentTime + 0.6;
+  preSwell(t);
+  const bus = ac.createGain(); bus.gain.value = 1;
+  const rate = 0.86;
+  const mk = (r, when) => { const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = r; s.start(when); return s; };
+  // main voice: lower, muffled, trembling
+  const main = mk(rate, t);
+  const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3600;
+  const mg = ac.createGain(); mg.gain.value = 0.85;
+  const trem = ac.createOscillator(); trem.frequency.value = 5.5; const tremAmt = ac.createGain(); tremAmt.gain.value = 0.18;
+  trem.connect(tremAmt).connect(mg.gain); trem.start(t); trem.stop(t + buf.duration / rate + 0.5);
+  main.connect(lp).connect(mg).connect(bus);
+  // whispered double, slightly late
+  const w = mk(rate, t + 0.04);
+  const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2400;
+  const wg = ac.createGain(); wg.gain.value = 0.45;
+  w.connect(hp).connect(wg).connect(bus);
+  // sub-octave shadow
+  const sub = mk(rate * 0.5, t + 0.02);
+  const sg = ac.createGain(); sg.gain.value = 0.1;
+  const slp = ac.createBiquadFilter(); slp.type = "lowpass"; slp.frequency.value = 900;
+  sub.connect(slp).connect(sg).connect(bus);
+  // space
+  bus.connect(master);
+  const rev = ac.createConvolver(); rev.buffer = getImpulse();
+  const rg = ac.createGain(); rg.gain.value = 0.55;
+  bus.connect(rev).connect(rg).connect(master);
+  const dl = ac.createDelay(1); dl.delayTime.value = 0.31;
+  const fb = ac.createGain(); fb.gain.value = 0.32;
+  const dg = ac.createGain(); dg.gain.value = 0.28;
+  bus.connect(dl); dl.connect(fb).connect(dl); dl.connect(dg).connect(master);
+  // duck the room a little while the voice speaks
+  const dur = buf.duration / rate;
+  voiceDuckUntil = performance.now() + (dur + 1.2) * 1000;
+}
+
+async function playLine(k) {
+  if (!ac) return;
+  const buf = await getVoiceBuffer(k);
+  if (buf) { hauntedPlay(buf); return; }
+  // no recording: browser voice with a murmur underneath (browser speech can't be processed directly)
+  const text = lineText(k);
+  murmur(ac.currentTime + 0.05, 0.25 + text.length * 0.06);
+  setTimeout(() => speak(text), 250);
+}
+
+function say(key, force = false) {
+  if (!cfg.voice) return;
+  const now = performance.now();
+  if (!force && now - lastVoiceAt < 3500) return;
+  lastVoiceAt = now;
+  const k = key === "nothing" ? "nothing" + randInt(1, 4) : key;
+  logRow({ event: "voice_" + k });
+  playLine(k);
+}
+
+/* Recorder in the settings panel */
+let recState = null;
+function blobToDataURL(blob) { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); }); }
+async function recordLine(k) {
+  $("recError").textContent = "";
+  if (recState) { recState.rec.stop(); return; }
+  initAudio();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { $("recError").textContent = S().micErr; return; }
+  const rec = new MediaRecorder(stream), chunks = [];
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(tr => tr.stop());
+    const url = await blobToDataURL(new Blob(chunks, { type: rec.mimeType }));
+    try { localStorage.setItem(storeKey(k), url); } catch (e) { /* storage full or off */ }
+    voiceCache.delete(lang + ":" + k);
+    recState = null; renderRecList();
+  };
+  rec.start(); recState = { rec, k };
+  setTimeout(() => { if (recState && recState.rec === rec) rec.stop(); }, 5000);
+  renderRecList();
+}
+function renderRecList() {
+  const box = $("recList"); if (!box) return;
+  box.innerHTML = "";
+  VOICE_KEYS.forEach(k => {
+    let has = false; try { has = !!localStorage.getItem(storeKey(k)); } catch (e) { /* ignore */ }
+    const row = document.createElement("div"); row.className = "recRow";
+    const label = document.createElement("span"); label.textContent = "“" + lineText(k) + "”";
+    if (has) { const h = document.createElement("span"); h.className = "has"; h.textContent = S().saved; label.appendChild(h); }
+    const bRec = document.createElement("button"); const recording = recState && recState.k === k;
+    bRec.textContent = recording ? S().stop : S().rec; if (recording) bRec.classList.add("recOn");
+    bRec.addEventListener("click", () => recordLine(k));
+    const bPlay = document.createElement("button"); bPlay.textContent = S().play;
+    bPlay.addEventListener("click", () => { initAudio(); readConfig(); playLine(k); });
+    const bDel = document.createElement("button"); bDel.textContent = S().del; bDel.disabled = !has; bDel.style.opacity = has ? 1 : 0.35;
+    bDel.addEventListener("click", () => { try { localStorage.removeItem(storeKey(k)); } catch (e) { /* ignore */ } voiceCache.delete(lang + ":" + k); renderRecList(); });
+    row.append(label, bRec, bPlay, bDel); box.appendChild(row);
+  });
+}
+
+/* =========================================================
+   5. Audio (synthesized; no files)
+   ========================================================= */
+let ac = null, master, droneMix, droneFilter, dry, wet, noiseGain, whine, whineGain, hbGain, airGain, noiseBuf;
+let nextBeat = 0, beatCount = 0;
+const beatQueue = [];
+
+function initAudio() {
+  if (ac) { ac.resume(); return; }
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+  master = ac.createGain(); master.gain.value = 0; master.connect(comp);
+  master.gain.setTargetAtTime(0.9, ac.currentTime, 1.5);
+  droneMix = ac.createGain(); droneMix.gain.value = 0.14;
+  [["sawtooth", 55], ["sawtooth", 55.7], ["triangle", 27.5]].forEach(([type, f]) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.connect(droneMix); o.start(); });
+  droneFilter = ac.createBiquadFilter(); droneFilter.type = "lowpass"; droneFilter.frequency.value = 220; droneFilter.Q.value = 6;
+  droneMix.connect(droneFilter);
+  const lfo = ac.createOscillator(); lfo.frequency.value = 0.07; const lfoAmt = ac.createGain(); lfoAmt.gain.value = 60;
+  lfo.connect(lfoAmt).connect(droneFilter.frequency); lfo.start();
+  dry = ac.createGain(); wet = ac.createGain(); wet.gain.value = 0;
+  const shaper = ac.createWaveShaper(); shaper.curve = distortionCurve(60); shaper.oversample = "4x";
+  droneFilter.connect(dry).connect(master); droneFilter.connect(shaper).connect(wet).connect(master);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const noise = ac.createBufferSource(); noise.buffer = noiseBuf; noise.loop = true;
+  const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1500;
+  noiseGain = ac.createGain(); noiseGain.gain.value = 0.003;
+  noise.connect(hp).connect(noiseGain).connect(master); noise.start();
+  // soft breath-like air layer, heard while the mirror fog clears
+  const air = ac.createBufferSource(); air.buffer = noiseBuf; air.loop = true;
+  const abp = ac.createBiquadFilter(); abp.type = "bandpass"; abp.frequency.value = 900; abp.Q.value = 0.8;
+  airGain = ac.createGain(); airGain.gain.value = 0;
+  air.connect(abp).connect(airGain).connect(master); air.start();
+  whine = ac.createOscillator(); whine.type = "sine"; whine.frequency.value = 3600;
+  whineGain = ac.createGain(); whineGain.gain.value = 0; whine.connect(whineGain).connect(master); whine.start();
+  hbGain = ac.createGain(); hbGain.gain.value = 0.15; hbGain.connect(master);
+}
+function distortionCurve(k) { const n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = (3 + k) * x * 20 * Math.PI / 180 / (Math.PI + k * Math.abs(x)); } return c; }
+
+function updateAudio(s, danger, airLevel) {
+  if (!ac) return;
+  const t = ac.currentTime, k = 0.35;
+  droneFilter.frequency.setTargetAtTime(220 + s * s * 4800, t, k);
+  const duck = performance.now() < voiceDuckUntil ? 0.45 : 1;   // room gets quieter while the voice speaks
+  droneMix.gain.setTargetAtTime((0.14 + s * 0.2) * duck, t, k);
+  const w = s > 0.3 ? (s - 0.3) / 0.7 : 0;
+  wet.gain.setTargetAtTime(w * 0.25, t, k); dry.gain.setTargetAtTime(1 - w * 0.5, t, k);
+  noiseGain.gain.setTargetAtTime(0.003 + s * s * 0.08, t, k);
+  whineGain.gain.setTargetAtTime(Math.max(s > 0.6 ? (s - 0.6) / 0.4 * 0.02 : 0, danger * 0.035), t, k);
+  whine.frequency.setTargetAtTime(3600 + s * 2200, t, k);
+  hbGain.gain.setTargetAtTime((0.15 + s * 0.85) * (roomIdx === 2 && state === "playing" ? 0.5 : 1), t, k);
+  airGain.gain.setTargetAtTime(airLevel * 0.05, t, 0.3);
+}
+
+function tone(t, type, f0, f1, dur, peak, attack = 0.005, dest = master) {
+  const o = ac.createOscillator(), gg = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(peak, t + attack); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(gg).connect(dest); o.start(t); o.stop(t + dur + 0.05);
+}
+function noiseBurst(t, dur, peak, type, freq, Q = 1, dest = master, f1 = null) {
+  const n = ac.createBufferSource(); n.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = Q;
+  if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t);
+  gg.gain.exponentialRampToValueAtTime(peak, t + Math.min(0.02, dur / 4)); gg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  n.connect(f).connect(gg).connect(dest); n.start(t, Math.random()); n.stop(t + dur + 0.05);
+}
+const now0 = () => ac ? ac.currentTime : 0;
+const sfx = {
+  click()   { if (!ac) return; const t = now0(); noiseBurst(t, 0.04, 0.25, "bandpass", 3200, 6); tone(t, "square", 1800, 1200, 0.03, 0.03); },
+  unlock()  { if (!ac) return; const t = now0(); noiseBurst(t, 0.08, 0.5, "bandpass", 2600, 8); tone(t + 0.06, "sine", 160, 60, 0.25, 0.5); noiseBurst(t + 0.2, 0.06, 0.3, "bandpass", 4200, 10); },
+  drawer()  { if (!ac) return; const t = now0(); noiseBurst(t, 0.75, 0.18, "bandpass", 300, 2, master, 900); tone(t + 0.72, "sine", 95, 50, 0.22, 0.45); },
+  pickup()  { if (!ac) return; const t = now0(); tone(t, "sine", 880, 880, 0.9, 0.1, 0.01); tone(t + 0.04, "sine", 932, 932, 0.9, 0.06, 0.01); tone(t + 0.1, "sine", 1760, 1760, 0.5, 0.03); },
+  fumble()  { if (!ac) return; const t = now0(); tone(t, "sine", 110, 70, 0.16, 0.22); noiseBurst(t, 0.1, 0.08, "lowpass", 600); },
+  rattle()  { if (!ac) return; const t = now0(); [0, 0.08, 0.17].forEach(d => noiseBurst(t + d, 0.06, 0.3, "bandpass", 1200, 4)); tone(t, "sine", 90, 60, 0.3, 0.25); },
+  door()    { if (!ac) return; const t = now0(); const o = ac.createOscillator(); o.type = "sawtooth";
+              o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(135, t + 1.1); o.frequency.linearRampToValueAtTime(90, t + 2.4);
+              const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 700; bp.Q.value = 14;
+              const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(0.22, t + 0.3); gg.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+              o.connect(bp).connect(gg).connect(master); o.start(t); o.stop(t + 2.7); },
+  steps()   { if (!ac) return; const t = now0(); for (let i = 0; i < 4; i++) { tone(t + 0.15 + i * 0.42, "sine", 85, 45, 0.18, 0.45); noiseBurst(t + 0.15 + i * 0.42, 0.09, 0.1, "lowpass", 500); } },
+  whoosh()  { if (!ac) return; const t = now0(); noiseBurst(t, 1.5, 0.22, "bandpass", 350, 3, master, 1700); },
+  bulbOff() { if (!ac) return; const t = now0(); noiseBurst(t, 0.05, 0.5, "highpass", 3000); master.gain.setTargetAtTime(0.25, t, 0.05); },
+  bulbOn()  { if (!ac) return; const t = now0(); noiseBurst(t, 0.04, 0.3, "highpass", 2500); master.gain.setTargetAtTime(0.9, t, 0.05); },
+  escape()  { if (!ac) return; const t = now0(); [220, 277.2, 329.6, 440].forEach((f, i) => tone(t + i * 0.15, "sine", f, f, 4, 0.05, 1.2)); master.gain.setTargetAtTime(0.6, t, 1); },
+  pop()     { if (!ac) return; const t = now0(); noiseBurst(t, 0.07, 0.6, "highpass", 3000); master.gain.setTargetAtTime(0.12, t + 0.1, 0.8); }
+};
+/* Scream: harsh rising shriek layered with noise */
+function scream() {
+  if (!ac) return;
+  const t = now0();
+  [900, 1350, 1830].forEach((f, i) => {
+    const o = ac.createOscillator(); o.type = "sawtooth";
+    o.frequency.setValueAtTime(f * 0.7, t); o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.35); o.frequency.exponentialRampToValueAtTime(f, t + 0.9);
+    const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = f * 1.2; bp.Q.value = 2;
+    const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(0.16 - i * 0.03, t + 0.03); gg.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+    o.connect(bp).connect(gg).connect(master); o.start(t); o.stop(t + 1.05);
+  });
+  noiseBurst(t, 0.9, 0.45, "highpass", 1800);
+  tone(t, "sine", 70, 28, 1.2, 0.9, 0.01);
+}
+/* Heavy knocks on the door */
+function knockSound(n) {
+  if (!ac) return;
+  const t = now0();
+  for (let i = 0; i < n; i++) {
+    const tt = t + i * 0.34 + rand(-0.03, 0.03);
+    tone(tt, "sine", 95, 38, 0.28, 0.9, 0.004);
+    noiseBurst(tt, 0.12, 0.35, "lowpass", 500);
+  }
+}
+/* A close breath and a whisper: used when the figure shows itself in the dark */
+function breathBehind() {
+  if (!ac) return;
+  const t = now0();
+  noiseBurst(t, 1.1, 0.12, "bandpass", 700, 1.2, master, 400);
+  murmur(t + 0.15, 0.7);
+}
+function sting() {
+  if (!ac) return;
+  const t = now0();
+  tone(t, "sine", 90, 30, 1.5, 0.8, 0.02);
+  const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1500; bp.Q.value = 3;
+  const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(0.12, t + 0.05); gg.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+  bp.connect(gg).connect(master);
+  [700, 737].forEach(f => { const s = ac.createOscillator(); s.type = "sawtooth"; s.frequency.setValueAtTime(f, t); s.frequency.exponentialRampToValueAtTime(f * 2.7, t + 0.9); s.connect(bp); s.start(t); s.stop(t + 1.4); });
+  noiseBurst(t, 0.8, 0.35, "lowpass", 8000);
+  stingCount++;
+  if (cfg.control) ctrlSpike = Math.min(0.8, ctrlSpike + 0.55);
+  triggerFlicker(0.35, 0.08);
+  if (mode === "sim") { simSpike = Math.min(30, simSpike + 12); showSimHR(); }
+}
+
+function thump(t, amp) {
+  const o = ac.createOscillator(), gg = ac.createGain(); o.type = "sine";
+  o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+  gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(amp * 0.9, t + 0.01); gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  o.connect(gg).connect(hbGain); o.start(t); o.stop(t + 0.25);
+}
+function tick(t, alt) { noiseBurst(t, 0.03, 0.35, "bandpass", alt ? 2400 : 3400, 10); tone(t, "triangle", alt ? 800 : 1100, alt ? 780 : 1080, 0.03, 0.05); }
+function scheduleBeats() {
+  if (!ac || latestHR == null || state === "lost") return;
+  const hr = cfg.control && state === "playing" ? 72 : clamp(latestHR, 40, 190);   // control: not your heart
+  if (nextBeat < ac.currentTime) nextBeat = ac.currentTime + 0.05;
+  while (nextBeat < ac.currentTime + 0.15) {
+    thump(nextBeat, 1); thump(nextBeat + 0.13, 0.55);
+    if (roomIdx === 2 && state === "playing") tick(nextBeat, beatCount % 2);   // the clock ticks with your heart
+    beatQueue.push(nextBeat); beatCount++;
+    nextBeat += 60 / hr;
+  }
+}
+
+/* =========================================================
+   6. Scene drawing (logical canvas 1600 × 900)
+   ========================================================= */
+const LW = 1600, LH = 900;
+const cv = $("room"), g = cv.getContext("2d");
+let W = 0, H = 0, sc = 1, ox = 0, oy = 0, grainPattern = null;
+const bg = [];
+const BULB = { x: 800, y: 160 };
+const DOOR = { x: 1180, y: 290, w: 220, h: 430 };
+const PANEL = [400, 110, 800, 650];
+let flickerUntil = 0, flickerLevel = 1;
+function triggerFlicker(sec, level) {
+  if (cfg.lowFlash) level = Math.max(level, 0.65);   // gentler dips when "Reduce flashing" is on
+  flickerUntil = performance.now() + sec * 1000; flickerLevel = level;
+}
+
+const dust = Array.from({ length: 46 }, () => ({ x: rand(300, 1300), y: rand(120, 700), vx: rand(-4, 4), vy: rand(-3, 3), r: rand(1, 2.6), p: rand(0, 6) }));
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.width = Math.round(innerWidth * dpr);
+  H = cv.height = Math.round(innerHeight * dpr);
+  sc = Math.min(W / LW, H / LH); ox = (W - LW * sc) / 2; oy = (H - LH * sc) / 2;
+  for (let i = 0; i < 3; i++) bg[i] = buildBackground(i);
+  const nc = document.createElement("canvas"); nc.width = nc.height = 200;
+  const nx = nc.getContext("2d"), img = nx.createImageData(200, 200);
+  for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+  nx.putImageData(img, 0, 0);
+  grainPattern = g.createPattern(nc, "repeat");
+}
+
+const PALETTE = [
+  { wall: "#5d5840", pat: "rgba(0,0,0,0.08)", floor: "#2b2017", trim: "#2a2418" },
+  { wall: "#44514b", pat: "rgba(0,0,0,0.09)", floor: "#241c16", trim: "#1f2420" },
+  { wall: "#4e2d29", pat: "rgba(0,0,0,0.12)", floor: "#21170f", trim: "#24140f" }
+];
+
+function buildBackground(i) {
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(LW * sc); c.height = Math.ceil(LH * sc);
+  const r = c.getContext("2d"); r.scale(sc, sc);
+  const P = PALETTE[i];
+  r.fillStyle = P.wall; r.fillRect(0, 0, LW, 720);
+  // wallpaper pattern
+  r.fillStyle = P.pat; r.strokeStyle = P.pat; r.lineWidth = 2;
+  if (i === 0) { for (let x = 0; x < LW; x += 56) r.fillRect(x, 0, 2, 720); for (let x = 28; x < LW; x += 112) for (let y = 40; y < 700; y += 90) { r.beginPath(); r.moveTo(x, y - 9); r.lineTo(x + 7, y); r.lineTo(x, y + 9); r.lineTo(x - 7, y); r.closePath(); r.fill(); } }
+  if (i === 1) { for (let x = 40; x < LW; x += 80) for (let y = 40 + (x / 80 % 2) * 40; y < 700; y += 80) { r.beginPath(); r.arc(x, y, 6, 0, Math.PI * 2); r.stroke(); } }
+  if (i === 2) { for (let x = 0; x < LW; x += 70) r.fillRect(x, 0, 24, 720); }
+  // stains and drips
+  let seed = 11 + i * 17; const srand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let k = 0; k < 12; k++) {
+    const x = srand() * LW, y = srand() * 600, rad = 40 + srand() * 140;
+    const sg = r.createRadialGradient(x, y, 0, x, y, rad); sg.addColorStop(0, "rgba(30,22,10,0.25)"); sg.addColorStop(1, "rgba(30,22,10,0)");
+    r.fillStyle = sg; r.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  r.fillStyle = "rgba(20,14,8,0.25)";
+  for (let k = 0; k < 8; k++) r.fillRect(srand() * LW, 30, 3, 60 + srand() * 220);
+  // crown moulding and baseboard
+  r.fillStyle = P.trim; r.fillRect(0, 0, LW, 28); r.fillRect(0, 696, LW, 24);
+  r.fillStyle = "rgba(255,255,255,0.04)"; r.fillRect(0, 28, LW, 3); r.fillRect(0, 696, LW, 2);
+  // floor
+  r.fillStyle = P.floor; r.fillRect(0, 720, LW, 180);
+  r.strokeStyle = "rgba(0,0,0,0.35)"; r.lineWidth = 2;
+  for (let x = -400; x <= LW + 400; x += 110) { r.beginPath(); r.moveTo(800 + (x - 800) * 0.62, 720); r.lineTo(x, 900); r.stroke(); }
+  [748, 790, 846].forEach(y => { r.beginPath(); r.moveTo(0, y); r.lineTo(LW, y); r.stroke(); });
+  // door frame (same in all rooms)
+  r.fillStyle = "#1a120c"; r.fillRect(DOOR.x - 18, DOOR.y - 18, DOOR.w + 36, DOOR.h + 18);
+  r.fillStyle = "rgba(255,255,255,0.05)"; r.fillRect(DOOR.x - 18, DOOR.y - 18, DOOR.w + 36, 4);
+
+  if (i === 0) {
+    // window frame (interior is drawn live)
+    r.fillStyle = "#2a2519"; r.fillRect(150, 190, 280, 290);
+    r.fillStyle = "#3a3122"; r.fillRect(140, 478, 300, 14);
+    // small table
+    r.fillStyle = "#2e2016"; r.fillRect(600, 555, 360, 26);
+    r.fillStyle = "#24180f"; r.fillRect(615, 581, 330, 82);
+    r.fillRect(625, 663, 18, 50); r.fillRect(917, 663, 18, 50);
+    // candlestick on the table
+    r.fillStyle = "#4a3d27"; r.fillRect(880, 520, 10, 36); r.fillRect(868, 550, 34, 6);
+    r.fillStyle = "#d8cfb4"; r.fillRect(879, 492, 12, 30);
+    // picture
+    r.fillStyle = "#33251a"; r.fillRect(950, 300, 130, 110); r.fillStyle = "#15130f"; r.fillRect(962, 312, 106, 86);
+  }
+  if (i === 1) {
+    // mirror frame
+    r.save(); r.translate(560, 380);
+    r.fillStyle = "#3b2c1a"; r.beginPath(); r.ellipse(0, 0, 148, 192, 0, 0, Math.PI * 2); r.fill();
+    r.fillStyle = "#6a5434"; r.beginPath(); r.ellipse(0, 0, 136, 180, 0, 0, Math.PI * 2); r.fill();
+    r.fillStyle = "#2b2014"; r.beginPath(); r.ellipse(0, 0, 126, 170, 0, 0, Math.PI * 2); r.fill();
+    for (let a = 0; a < 16; a++) { const an = a / 16 * Math.PI * 2; r.fillStyle = "#7a6440"; r.beginPath(); r.arc(Math.cos(an) * 142, Math.sin(an) * 186, 5, 0, Math.PI * 2); r.fill(); }
+    r.restore();
+    // cabinet
+    r.fillStyle = "#2a1e14"; r.fillRect(180, 560, 200, 150); r.fillStyle = "#1d150e"; r.fillRect(192, 572, 84, 126); r.fillRect(284, 572, 84, 126);
+    r.fillStyle = "#6b5a3b"; r.fillRect(268, 630, 6, 14); r.fillRect(288, 630, 6, 14);
+    // vase with dead flowers
+    r.fillStyle = "#3d4a44"; r.beginPath(); r.ellipse(280, 535, 22, 28, 0, 0, Math.PI * 2); r.fill();
+    r.strokeStyle = "#2b261a"; r.lineWidth = 3;
+    [[-14, -70], [0, -86], [12, -66], [22, -78]].forEach(([dx, dy]) => { r.beginPath(); r.moveTo(280, 512); r.quadraticCurveTo(280 + dx * 0.4, 512 + dy * 0.6, 280 + dx, 512 + dy); r.stroke(); });
+    // small frame
+    r.fillStyle = "#33251a"; r.fillRect(880, 230, 110, 140); r.fillStyle = "#15130f"; r.fillRect(890, 240, 90, 120);
+  }
+  if (i === 2) {
+    // clock case (face and glass door drawn live)
+    r.fillStyle = "#2a1a10"; r.fillRect(640, 430, 160, 266);
+    r.fillStyle = "#1f130b"; r.fillRect(632, 690, 176, 10);
+    r.fillStyle = "#3a2516"; r.beginPath(); r.arc(720, 300, 150, 0, Math.PI * 2); r.fill();
+    // chair
+    r.fillStyle = "#1f150e";
+    r.fillRect(230, 470, 16, 240); r.fillRect(370, 470, 16, 240); r.fillRect(230, 470, 156, 14); r.fillRect(230, 520, 156, 10);
+    r.fillRect(214, 590, 188, 18); r.fillRect(222, 608, 12, 102); r.fillRect(384, 608, 12, 102);
+    // shelf with jars
+    r.fillStyle = "#2a1a10"; r.fillRect(930, 360, 170, 12);
+    [[950, 320, 28, 40], [990, 330, 22, 30], [1030, 310, 30, 50]].forEach(([x, y, w, h]) => { r.fillStyle = "rgba(120,110,80,0.35)"; r.fillRect(x, y, w, h); });
+  }
+  return c;
+}
+
+/* --- Original shadow figure: smoky body, long arms, cracked porcelain mask --- */
+function drawFigure(cx, footY, h, alpha, time, maskAlpha = alpha) {
+  if (alpha <= 0.01) return;
+  g.save();
+  const headY = footY - h * 0.86, wob = k => Math.sin(time * 3 + k) * h * 0.012;
+  g.fillStyle = `rgba(4,3,3,${alpha})`;
+  g.beginPath();
+  g.moveTo(cx, headY - h * 0.1);
+  g.bezierCurveTo(cx + h * 0.09, headY - h * 0.1, cx + h * 0.1, headY + h * 0.05, cx + h * 0.06, headY + h * 0.09);
+  g.quadraticCurveTo(cx + h * 0.17, headY + h * 0.14 + wob(1), cx + h * 0.12, headY + h * 0.4);
+  g.quadraticCurveTo(cx + h * 0.08, footY - h * 0.3, cx + h * 0.2 + wob(2), footY);
+  for (let k = 0; k <= 6; k++) { const x = cx + h * 0.2 - k * h * 0.4 / 6, y = footY - Math.abs(Math.sin(time * 2 + k)) * h * 0.04; g.lineTo(x, y); }
+  g.quadraticCurveTo(cx - h * 0.08, footY - h * 0.3, cx - h * 0.12, headY + h * 0.4);
+  g.quadraticCurveTo(cx - h * 0.17, headY + h * 0.14 + wob(3), cx - h * 0.06, headY + h * 0.09);
+  g.bezierCurveTo(cx - h * 0.1, headY + h * 0.05, cx - h * 0.09, headY - h * 0.1, cx, headY - h * 0.1);
+  g.fill();
+  // long arms
+  g.strokeStyle = `rgba(4,3,3,${alpha})`; g.lineCap = "round"; g.lineWidth = h * 0.028;
+  [-1, 1].forEach(sd => {
+    g.beginPath(); g.moveTo(cx + sd * h * 0.13, headY + h * 0.17);
+    g.quadraticCurveTo(cx + sd * h * 0.24, headY + h * 0.45, cx + sd * h * (0.2 + Math.sin(time * 1.3 + sd) * 0.02), footY - h * 0.2);
+    g.stroke();
+    for (let f = -1; f <= 1; f++) { g.lineWidth = h * 0.01; g.beginPath(); const fx = cx + sd * h * 0.2, fy = footY - h * 0.2; g.moveTo(fx, fy); g.lineTo(fx + sd * h * 0.012 + f * h * 0.012, fy + h * 0.06); g.stroke(); }
+    g.lineWidth = h * 0.028;
+  });
+  // smoke wisps
+  for (let k = 0; k < 7; k++) {
+    const ph = (time * 0.35 + k / 7) % 1;
+    g.fillStyle = `rgba(4,3,3,${alpha * 0.45 * (1 - ph)})`;
+    g.beginPath(); g.arc(cx + Math.sin(k * 2.1 + time) * h * 0.18, footY - ph * h * 0.35, h * (0.03 + ph * 0.05), 0, Math.PI * 2); g.fill();
+  }
+  // porcelain mask
+  const twitch = Math.random() < 0.08 ? rand(-0.25, 0.25) : 0;
+  g.translate(cx, headY); g.rotate(0.14 + Math.sin(time * 0.8) * 0.04 + twitch);
+  g.fillStyle = `rgba(226,219,200,${maskAlpha})`;
+  g.beginPath(); g.ellipse(0, 0, h * 0.062, h * 0.082, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = `rgba(30,24,18,${maskAlpha})`; g.lineWidth = h * 0.004;
+  g.beginPath(); g.moveTo(h * 0.03, -h * 0.078); g.lineTo(h * 0.012, -h * 0.03); g.lineTo(h * 0.026, -h * 0.005); g.lineTo(h * 0.008, h * 0.03); g.stroke();
+  g.fillStyle = `rgba(8,6,5,${maskAlpha})`;
+  [-1, 1].forEach(sd => { g.save(); g.translate(sd * h * 0.024, -h * 0.012); g.rotate(sd * 0.25); g.beginPath(); g.ellipse(0, 0, h * 0.018, h * 0.006, 0, 0, Math.PI * 2); g.fill(); g.restore(); });
+  // black tears running from the eyes
+  g.strokeStyle = `rgba(8,6,5,${maskAlpha * 0.85})`; g.lineWidth = h * 0.005; g.lineCap = "round";
+  [-1, 1].forEach(sd => { g.beginPath(); g.moveTo(sd * h * 0.026, -h * 0.008); g.quadraticCurveTo(sd * h * 0.03, h * 0.03, sd * h * 0.022, h * 0.07); g.stroke(); });
+  // tiny pale pupils that catch the light
+  g.fillStyle = `rgba(255,250,235,${maskAlpha})`;
+  [-1, 1].forEach(sd => { g.beginPath(); g.arc(sd * h * 0.022, -h * 0.012, Math.max(1.2, h * 0.0028), 0, Math.PI * 2); g.fill(); });
+  g.restore();
+}
+/* Face filling the frame: used for the close-up jump scares */
+function drawFaceCloseup(cx, cy, size, alpha, time) {
+  const h = size / 0.082;
+  drawFigure(cx, cy + h * 0.86, h, alpha, time, alpha);
+}
+
+/* --- Small drawings --- */
+function drawKey(x, y, s, color, rot = 0) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.fillStyle = color; g.strokeStyle = color;
+  g.lineWidth = s * 0.16; g.beginPath(); g.arc(-s * 0.45, 0, s * 0.28, 0, Math.PI * 2); g.stroke();
+  g.fillRect(-s * 0.18, -s * 0.07, s * 0.9, s * 0.14);
+  g.fillRect(s * 0.48, 0, s * 0.1, s * 0.24); g.fillRect(s * 0.3, 0, s * 0.08, s * 0.18);
+  g.restore();
+}
+function drawNoteIcon(x, y, s, rot = 0) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.fillStyle = "#d9cfb4"; g.beginPath(); g.moveTo(-s * 0.5, -s * 0.35); g.lineTo(s * 0.5, -s * 0.38); g.lineTo(s * 0.46, s * 0.3); g.lineTo(s * 0.2, s * 0.36); g.lineTo(-s * 0.05, s * 0.3); g.lineTo(-s * 0.48, s * 0.35); g.closePath(); g.fill();
+  g.strokeStyle = "rgba(42,34,24,0.6)"; g.lineWidth = s * 0.03; g.beginPath(); g.arc(0, 0, s * 0.2, 0, Math.PI * 2); g.stroke();
+  g.restore();
+}
+function drawSymbol(id, cx, cy, s, color) {
+  g.save(); g.translate(cx, cy); g.strokeStyle = color; g.fillStyle = color; g.lineWidth = s * 0.1; g.lineCap = "round";
+  if (id === 0) { g.beginPath(); g.arc(0, 0, s * 0.42, Math.PI * 0.3, Math.PI * 1.7); g.arc(s * 0.16, 0, s * 0.32, Math.PI * 1.55, Math.PI * 0.45, true); g.closePath(); g.fill(); }
+  if (id === 1) { g.beginPath(); g.moveTo(-s * 0.45, 0); g.quadraticCurveTo(0, -s * 0.4, s * 0.45, 0); g.quadraticCurveTo(0, s * 0.4, -s * 0.45, 0); g.stroke(); g.beginPath(); g.arc(0, 0, s * 0.12, 0, Math.PI * 2); g.fill(); }
+  if (id === 2) { g.beginPath(); g.moveTo(0, -s * 0.42); g.lineTo(s * 0.4, s * 0.32); g.lineTo(-s * 0.4, s * 0.32); g.closePath(); g.stroke(); }
+  if (id === 3) { g.beginPath(); for (let a = 0; a < Math.PI * 5; a += 0.15) { const r = s * 0.04 + a * s * 0.025; const x = Math.cos(a) * r, y = Math.sin(a) * r; a === 0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
+  if (id === 4) { g.beginPath(); g.moveTo(0, -s * 0.42); g.lineTo(0, s * 0.42); g.moveTo(-s * 0.3, -s * 0.12); g.lineTo(s * 0.3, -s * 0.12); g.stroke(); g.beginPath(); g.arc(0, s * 0.42, s * 0.06, 0, Math.PI * 2); g.fill(); }
+  if (id === 5) { for (let k = -1; k <= 1; k++) { g.beginPath(); for (let x = -0.42; x <= 0.42; x += 0.04) { const y = k * 0.24 + Math.sin(x * 12) * 0.06; x === -0.42 ? g.moveTo(x * s, y * s) : g.lineTo(x * s, y * s); } g.stroke(); } }
+  g.restore();
+}
+
+/* --- Door (shared) --- */
+function drawDoor(R, kind, time) {
+  const { x, y, w, h } = DOOR;
+  const open = ease(clamp(R.door, 0, 1));
+  const sh = R.shake > 0 ? Math.sin(time * 90) * R.shake * 5 : 0;
+  // light under the door, and the shadows of two feet shifting behind it
+  if (cfg.horror && state === "playing" && open <= 0 && visStress > 0.12) {
+    g.fillStyle = "rgba(225,195,140,0.35)"; g.fillRect(x + 4, y + h - 6, w - 8, 6);
+    const fx = x + w / 2 + Math.sin(time * 0.7) * 34;
+    g.fillStyle = "rgba(5,4,3,0.95)"; g.fillRect(fx - 34, y + h - 6, 24, 6); g.fillRect(fx + 8, y + h - 6, 24, 6);
+  }
+  // long pale fingers creeping out from under the closed door when tension is high
+  if (cfg.horror && state === "playing" && open <= 0 && visStress > 0.4) {
+    const len = (visStress - 0.4) / 0.6 * 70;
+    g.strokeStyle = "rgba(196,188,170,0.85)"; g.lineCap = "round";
+    for (let k = 0; k < 4; k++) {
+      const fx = x + 50 + k * 26, wig = Math.sin(time * 3 + k * 1.3) * 6;
+      g.lineWidth = 5 - Math.abs(k - 1.5);
+      g.beginPath(); g.moveTo(fx, y + h - 2); g.quadraticCurveTo(fx + wig, y + h + len * 0.5, fx + wig * 1.5, y + h + len * (0.8 + 0.08 * k)); g.stroke();
+    }
+  }
+  // doorway behind
+  if (kind === "final" && open > 0) {
+    const gr = g.createLinearGradient(x, y, x, y + h); gr.addColorStop(0, "#fff6e4"); gr.addColorStop(1, "#e8d9b8");
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+  } else { g.fillStyle = "#030202"; g.fillRect(x, y, w, h); }
+  // panel swings toward the hinge on the left
+  const pw = w * (1 - 0.84 * open);
+  g.save(); g.translate(sh, 0);
+  const shade = Math.round(lerp(44, 22, open));
+  g.fillStyle = `rgb(${shade},${Math.round(shade * 0.7)},${Math.round(shade * 0.48)})`; g.fillRect(x, y, pw, h);
+  g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 3;
+  g.strokeRect(x + pw * 0.14, y + h * 0.07, pw * 0.72, h * 0.36); g.strokeRect(x + pw * 0.14, y + h * 0.5, pw * 0.72, h * 0.42);
+  if (open < 0.15) {
+    g.fillStyle = "#857353"; g.beginPath(); g.arc(x + pw - 26, y + h * 0.55, 8, 0, Math.PI * 2); g.fill();
+    if (kind === "symbols") {
+      const sR = rooms[1];
+      g.fillStyle = "#5a4a35"; g.fillRect(x + w / 2 - 62, y + 168, 124, 52);
+      for (let i = 0; i < 4; i++) { g.fillStyle = sR.solved ? "#cdb98c" : "#d9cfb4"; g.fillRect(x + w / 2 - 56 + i * 29, y + 176, 25, 36); drawSymbol(sR.slots[i], x + w / 2 - 43.5 + i * 29, y + 194, 18, "#2a2218"); }
+    } else {
+      g.fillStyle = R.doorUnlocked ? "#5f5139" : "#8a7652"; g.fillRect(x + pw - 36, y + h * 0.6, 20, 36);
+      g.fillStyle = "#0a0806"; g.beginPath(); g.arc(x + pw - 26, y + h * 0.6 + 13, 4, 0, Math.PI * 2); g.fill(); g.fillRect(x + pw - 28, y + h * 0.6 + 13, 4, 12);
+    }
+  }
+  g.restore();
+}
+
+/* --- Room 1 live parts --- */
+function drawRoom1(R, time, L) {
+  // window: night sky, moon, and the figure passing outside
+  g.save(); g.beginPath(); g.rect(170, 210, 240, 250); g.clip();
+  g.fillStyle = "#0a0e14"; g.fillRect(170, 210, 240, 250);
+  g.fillStyle = "rgba(200,200,180,0.22)"; g.beginPath(); g.arc(352, 262, 22, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#06080b"; for (let k = 0; k < 6; k++) g.fillRect(170 + k * 42, 400 - (k % 3) * 18, 30, 80);
+  if (scare && scare.type === "window") {
+    const p = clamp(scare.t / 1.8, 0, 1);
+    drawFigure(lerp(120, 470, p), 520, 300, Math.sin(p * Math.PI) * 0.95 + 0.05, time, 0.9);
+  }
+  g.restore();
+  g.fillStyle = "#2a2519"; g.fillRect(286, 210, 10, 250); g.fillRect(170, 330, 240, 10);
+  g.strokeStyle = "#2a2519"; g.lineWidth = 8; g.strokeRect(170, 210, 240, 250);
+
+  // digits on the wallpaper: readable only when the bulb is bright
+  const vis = state === "playing" ? clamp((L - 0.55) / 0.3, 0, 1) : 0;   // hidden until the game starts (the code is re-rolled then)
+  if (vis > 0) {
+    g.font = "italic 58px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = R.spots[i];
+      g.fillStyle = `rgba(32,20,12,${0.78 * vis})`;
+      g.save(); g.translate(x, y); g.rotate((i % 2 ? -1 : 1) * 0.08);
+      g.fillText(R.code[i], 0, 0);
+      for (let d = 0; d <= i; d++) { g.beginPath(); g.arc(-((i) * 7) + d * 14, -42, 3.5, 0, Math.PI * 2); g.fill(); }
+      g.restore();
+    }
+  }
+
+  // drawer: slides out, revealing the note and key
+  const a = ease(clamp(R.drawer, 0, 1));
+  const fy = 592 + a * 46;
+  if (a > 0) {
+    g.fillStyle = "#120b07"; g.fillRect(668, 592, 224, a * 46);
+    if (a > 0.8) {
+      if (!R.noteTaken) drawNoteIcon(720, 614, 52, -0.15);
+      if (!R.keyTaken) drawKey(830, 614, 34, "#8c8a80", 0.25);
+    }
+  }
+  g.fillStyle = "#34241a"; g.fillRect(660 - a * 8, fy, 240 + a * 16, 60 + a * 4);
+  g.strokeStyle = "rgba(0,0,0,0.4)"; g.lineWidth = 2; g.strokeRect(668 - a * 8, fy + 6, 224 + a * 16, 48 + a * 4);
+  g.fillStyle = R.drawerUnlocked ? "#6d5d3e" : "#8a7652"; g.fillRect(744 - a * 4, fy + 14, 72 + a * 8, 30);
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = "#1b140d"; g.fillRect(750 + i * 16 - a * 3, fy + 19, 12, 20);
+    g.fillStyle = "#d9cfb4"; g.font = "14px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(R.wheels[i], 756 + i * 16 - a * 3, fy + 30);
+  }
+  drawDoor(R, "key", time);
+}
+
+/* --- Room 2: the misted mirror --- */
+function drawMirror(cx, cy, rx, ry, R, time, scale) {
+  g.save(); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.clip();
+  const gr = g.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry); gr.addColorStop(0, "#2c3436"); gr.addColorStop(1, "#151a1b");
+  g.fillStyle = gr; g.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+  // reflection of the room (the bulb and the opposite wall)
+  g.fillStyle = "rgba(242,212,155,0.08)"; g.beginPath(); g.arc(cx + rx * 0.3, cy - ry * 0.55, rx * 0.12, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,0.05)"; g.save(); g.translate(cx, cy); g.rotate(-0.5); g.fillRect(-rx * 0.6, -ry * 0.9, rx * 0.18, ry * 1.8); g.restore();
+  // the figure standing behind you
+  if (scare && scare.type === "mirror") {
+    const p = clamp(scare.t / 1.8, 0, 1);
+    drawFigure(cx - rx * 0.25, cy + ry * 1.05, ry * 1.6, Math.sin(p * Math.PI), time);
+  }
+  // later looks: sometimes a faint shape stands in the fog
+  if (scare && scare.type === "mirrorGlimpse") {
+    const p = clamp(scare.t / 1.4, 0, 1);
+    drawFigure(cx + rx * 0.35, cy + ry * 1.1, ry * 1.5, Math.sin(p * Math.PI) * 0.45, time, Math.sin(p * Math.PI) * 0.6);
+  }
+  // symbols painted on the glass, hidden under the fog
+  const sv = clamp(1 - R.fog / 0.38, 0, 1);
+  if (sv > 0) for (let i = 0; i < 4; i++) drawSymbol(R.symbols[i], cx - rx * 0.66 + i * rx * 0.44, cy + ry * 0.05, rx * 0.32, `rgba(140,32,24,${0.9 * sv})`);
+  // fog: thins from the centre outward as the player breathes out slowly
+  const f = R.fog;
+  const fg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+  fg.addColorStop(0, `rgba(196,202,200,${clamp(Math.pow(f, 1.6) * 0.92, 0, 0.92)})`);
+  fg.addColorStop(0.6, `rgba(196,202,200,${clamp(f * 1.1 * 0.92, 0, 0.92)})`);
+  fg.addColorStop(1, `rgba(196,202,200,${clamp(f * 1.4 * 0.92, 0, 0.95)})`);
+  g.fillStyle = fg; g.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+  for (let k = 0; k < 6; k++) {
+    const bx = cx + Math.sin(time * 0.2 + k * 1.7) * rx * 0.6, by = cy + Math.cos(time * 0.17 + k * 2.3) * ry * 0.6, br = rx * (0.3 + 0.1 * Math.sin(k));
+    const bg2 = g.createRadialGradient(bx, by, 0, bx, by, br);
+    bg2.addColorStop(0, `rgba(210,215,212,${0.25 * f})`); bg2.addColorStop(1, "rgba(210,215,212,0)");
+    g.fillStyle = bg2; g.fillRect(bx - br, by - br, br * 2, br * 2);
+  }
+  // first look into the mirror: its face is right there, pressed against the glass
+  if (scare && scare.type === "mirrorFace") {
+    const t = scare.t, a = t < 0.06 ? t / 0.06 : t < 0.9 ? 1 : clamp(1 - (t - 0.9) / 0.5, 0, 1);
+    const jitter = t < 0.9 ? rand(-1, 1) * rx * 0.02 : 0;
+    drawFaceCloseup(cx + jitter, cy - ry * 0.05, ry * 0.78, a, time);
+  }
+  g.restore();
+}
+function drawRoom2(R, time) {
+  drawMirror(560, 380, 126, 170, R, time, 1);
+  drawDoor(R, "symbols", time);
+}
+
+/* --- Room 3: the clock that ticks with your heart --- */
+function drawClockFace(cx, cy, r, R, numerals) {
+  g.fillStyle = "#d8cdb0"; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "#2a1d12"; g.lineWidth = r * 0.06; g.stroke();
+  g.fillStyle = "#2a1d12";
+  for (let k = 0; k < 60; k++) {
+    const a = k / 60 * Math.PI * 2, big = k % 5 === 0;
+    const r1 = r * (big ? 0.84 : 0.89), r2 = r * 0.94;
+    g.lineWidth = big ? r * 0.025 : r * 0.008; g.strokeStyle = "#2a1d12";
+    g.beginPath(); g.moveTo(cx + Math.sin(a) * r1, cy - Math.cos(a) * r1); g.lineTo(cx + Math.sin(a) * r2, cy - Math.cos(a) * r2); g.stroke();
+  }
+  if (numerals) {
+    const RN = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
+    g.font = `${Math.round(r * 0.13)}px Georgia, serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    RN.forEach((t, k) => { const a = k / 12 * Math.PI * 2; g.fillText(t, cx + Math.sin(a) * r * 0.7, cy - Math.cos(a) * r * 0.7); });
+  }
+  const hand = (ang, len, wid, col) => { g.strokeStyle = col; g.lineWidth = wid; g.lineCap = "round"; g.beginPath(); g.moveTo(cx - Math.sin(ang) * len * 0.15, cy + Math.cos(ang) * len * 0.15); g.lineTo(cx + Math.sin(ang) * len, cy - Math.cos(ang) * len); g.stroke(); };
+  hand((R.h % 12) / 12 * Math.PI * 2, r * 0.5, r * 0.065, "#1a120a");
+  hand(R.m / 60 * Math.PI * 2, r * 0.78, r * 0.04, "#1a120a");
+  hand(R.sec / 60 * Math.PI * 2, r * 0.86, r * 0.012, "#8a2a1e");
+  g.fillStyle = "#1a120a"; g.beginPath(); g.arc(cx, cy, r * 0.05, 0, Math.PI * 2); g.fill();
+}
+function drawRoom3(R, time) {
+  drawClockFace(720, 300, 125, R, false);
+  // pendulum swings with each heartbeat
+  R.pendShown += (R.pend - R.pendShown) * 0.12;
+  const ang = R.pendShown * 0.22;
+  g.save(); g.beginPath(); g.rect(662, 450, 116, 220); g.clip();
+  g.fillStyle = "#120a06"; g.fillRect(662, 450, 116, 220);
+  g.strokeStyle = "#8a7652"; g.lineWidth = 4; g.beginPath(); g.moveTo(720, 450); g.lineTo(720 + Math.sin(ang) * 170, 450 + Math.cos(ang) * 170); g.stroke();
+  g.fillStyle = "#a08a5e"; g.beginPath(); g.arc(720 + Math.sin(ang) * 170, 450 + Math.cos(ang) * 170, 18, 0, Math.PI * 2); g.fill();
+  if (R.solved && !R.keyTaken && R.caseAnim > 0.6) drawKey(720, 640, 40, "#c9a85c", -0.2);
+  g.restore();
+  // glass door of the case swings open after the clock is solved
+  const a = ease(clamp(R.caseAnim, 0, 1));
+  const gw = 116 * (1 - 0.85 * a);
+  g.fillStyle = "rgba(150,170,170,0.12)"; g.fillRect(662, 450, gw, 220);
+  g.strokeStyle = "#3a2516"; g.lineWidth = 6; g.strokeRect(662, 450, gw, 220);
+  drawDoor(R, "final", time);
+}
+
+/* --- Close-up panels --- */
+function wheelX(i) { return 575 + i * 150; }
+function drawPanel(time) {
+  g.fillStyle = "rgba(0,0,0,0.62)"; g.fillRect(0, 0, LW, LH);
+  const [px, py, pw, ph] = PANEL;
+  g.fillStyle = "#17110c"; g.fillRect(px, py, pw, ph);
+  g.strokeStyle = "rgba(228,217,191,0.18)"; g.lineWidth = 2; g.strokeRect(px + 10, py + 10, pw - 20, ph - 20);
+  // close mark
+  g.strokeStyle = "rgba(228,217,191,0.6)"; g.lineWidth = 3; g.beginPath(); g.moveTo(px + pw - 50, py + 30); g.lineTo(px + pw - 26, py + 54); g.moveTo(px + pw - 26, py + 30); g.lineTo(px + pw - 50, py + 54); g.stroke();
+
+  if (panel === "drawerLock") {
+    const R = rooms[0];
+    g.fillStyle = "#3a2818"; g.fillRect(470, 250, 660, 400);
+    g.fillStyle = R.drawerUnlocked ? "#6d5d3e" : "#8a7346"; g.fillRect(500, 290, 600, 320);
+    for (let i = 0; i < 4; i++) {
+      const x = wheelX(i);
+      g.fillStyle = "#1b140d"; g.fillRect(x - 50, 370, 100, 150);
+      g.fillStyle = "#e4d9bf"; g.font = "96px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(R.wheels[i], x, 448);
+      g.fillStyle = "#2a1d12";
+      g.beginPath(); g.moveTo(x - 22, 352); g.lineTo(x + 22, 352); g.lineTo(x, 322); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(x - 22, 538); g.lineTo(x + 22, 538); g.lineTo(x, 568); g.closePath(); g.fill();
+      for (let d = 0; d <= i; d++) { g.beginPath(); g.arc(x - i * 8 + d * 16, 590, 4.5, 0, Math.PI * 2); g.fill(); }
+    }
+  }
+  if (panel === "symbolLock") {
+    const R = rooms[1];
+    g.fillStyle = "#2c1f15"; g.fillRect(470, 250, 660, 400);
+    g.fillStyle = R.solved ? "#7a6848" : "#5a4a35"; g.fillRect(500, 330, 600, 240);
+    for (let i = 0; i < 4; i++) {
+      const x = wheelX(i);
+      g.fillStyle = "#e0d6bc"; g.fillRect(x - 56, 390, 112, 120);
+      drawSymbol(R.slots[i], x, 450, 82, "#2a2218");
+    }
+  }
+  if (panel === "mirror") {
+    const R = rooms[1];
+    g.fillStyle = "#3b2c1a"; g.beginPath(); g.ellipse(800, 435, 250, 300, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#6a5434"; g.beginPath(); g.ellipse(800, 435, 236, 286, 0, 0, Math.PI * 2); g.fill();
+    drawMirror(800, 435, 222, 272, R, time, 2);
+  }
+  if (panel === "clock") {
+    const R = rooms[2];
+    g.fillStyle = "#3a2516"; g.beginPath(); g.arc(800, 435, 285, 0, Math.PI * 2); g.fill();
+    drawClockFace(800, 435, 260, R, true);
+  }
+  if (panel === "note") {
+    const T = rooms[2].target;
+    g.save(); g.translate(800, 435); g.rotate(-0.04);
+    g.fillStyle = "#ddd2b6";
+    g.beginPath(); g.moveTo(-240, -250); g.lineTo(240, -258); g.lineTo(236, 230);
+    for (let k = 0; k <= 12; k++) g.lineTo(236 - k * 40, 240 + (k % 2 ? -10 : 8));
+    g.closePath(); g.fill();
+    g.strokeStyle = "rgba(42,34,24,0.85)"; g.lineWidth = 4; g.lineCap = "round";
+    g.beginPath(); g.arc(0, -10, 150, 0, Math.PI * 2); g.stroke();
+    for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; g.beginPath(); g.moveTo(Math.sin(a) * 132, -10 - Math.cos(a) * 132); g.lineTo(Math.sin(a) * 146, -10 - Math.cos(a) * 146); g.stroke(); }
+    g.fillStyle = "rgba(42,34,24,0.85)"; g.beginPath(); g.arc(0, -150, 6, 0, Math.PI * 2); g.fill();
+    const ha = (T.h % 12) / 12 * Math.PI * 2, ma = T.m / 60 * Math.PI * 2;
+    g.lineWidth = 9; g.beginPath(); g.moveTo(0, -10); g.lineTo(Math.sin(ha) * 78, -10 - Math.cos(ha) * 78); g.stroke();
+    g.lineWidth = 5; g.beginPath(); g.moveTo(0, -10); g.lineTo(Math.sin(ma) * 118, -10 - Math.cos(ma) * 118); g.stroke();
+    // a small sketch of the tall clock in the corner, so players connect the note to room III
+    g.lineWidth = 2.5; g.strokeRect(150, 150, 34, 60); g.beginPath(); g.arc(167, 140, 20, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
+}
+
+/* =========================================================
+   7. Rendering
+   ========================================================= */
+function computeLight() {
+  const dangerFrac = state === "playing" ? clamp(dangerTime / cfg.dangerSec, 0, 1) : 0;
+  let L = 1 - visStress * 0.85;
+  L *= 1 - 0.55 * dangerFrac;
+  if (scare && scare.type === "blackout" && scare.t < 0.9) L = cfg.lowFlash ? 0.3 : 0;
+  if (state === "won") L = lerp(L, 1, escapeAnim);
+  L *= 1 - bulbOut;
+  baseLight = clamp(L, 0, 1);
+  if (breathLive() && !cfg.control) L *= 1 + 0.06 * bd.wave;
+  if (performance.now() < flickerUntil) L *= flickerLevel;
+  return clamp(L, 0, 1.08);
+}
+
+function render(time) {
+  const L = computeLight(); lightNow = L;
+  const Lc = Math.min(1, L), s = visStress;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  const shake = (s * s + (state === "playing" ? clamp(dangerTime / cfg.dangerSec, 0, 1) * 0.5 : 0)) * 4;
+  g.setTransform(sc, 0, 0, sc, ox + rand(-shake, shake) * sc, oy + rand(-shake, shake) * sc);
+  if (cfg.horror && state === "playing") {   // the whole room swells slightly with each heartbeat when tense
+    const ps = 1 + beatPulse * visStress * 0.014;
+    g.translate(LW / 2, LH / 2); g.scale(ps, ps); g.translate(-LW / 2, -LH / 2);
+  }
+
+  g.drawImage(bg[roomIdx], 0, 0, LW, LH);
+  const R = rooms[roomIdx];
+  if (R) { if (roomIdx === 0) drawRoom1(R, time, Lc); if (roomIdx === 1) drawRoom2(R, time); if (roomIdx === 2) drawRoom3(R, time); }
+  drawHorrorRoom(time);
+
+  // bulb cord
+  const bxl = BULB.x + Math.sin(time * 0.6) * 4 * (1 + s * 3);
+  g.strokeStyle = "#111"; g.lineWidth = 2; g.beginPath(); g.moveTo(BULB.x, 0); g.lineTo(bxl, BULB.y - 14); g.stroke();
+
+  // darkness around the bulb
+  const rad = LW * (0.32 + 0.6 * Lc);
+  const dark = g.createRadialGradient(bxl, BULB.y, 0, bxl, BULB.y, rad);
+  dark.addColorStop(0, `rgba(5,4,3,${clamp(1 - Lc, 0, 1)})`);
+  dark.addColorStop(0.5, `rgba(5,4,3,${clamp(1 - Lc * 0.8, 0, 1)})`);
+  dark.addColorStop(1, `rgba(5,4,3,${clamp(1 - Lc * 0.4, 0, 0.98)})`);
+  g.fillStyle = dark; g.fillRect(-20, -20, LW + 40, LH + 40);
+
+  g.globalCompositeOperation = "lighter";
+  const glow = g.createRadialGradient(bxl, BULB.y, 0, bxl, BULB.y, rad * 0.55);
+  glow.addColorStop(0, `rgba(242,212,155,${0.22 * L})`); glow.addColorStop(1, "rgba(242,212,155,0)");
+  g.fillStyle = glow; g.fillRect(0, 0, LW, LH);
+  // dust in the light
+  for (const d of dust) {
+    const dist = Math.hypot(d.x - bxl, d.y - BULB.y);
+    const a = Lc * clamp(1 - dist / 650, 0, 1) * (0.25 + 0.2 * Math.sin(time + d.p));
+    if (a > 0.01) { g.fillStyle = `rgba(242,220,170,${a})`; g.beginPath(); g.arc(d.x, d.y, d.r, 0, Math.PI * 2); g.fill(); }
+  }
+  // daylight from the final door
+  if (roomIdx === 2 && rooms[2] && rooms[2].door > 0) {
+    const a = ease(clamp(rooms[2].door, 0, 1));
+    const sp = g.createRadialGradient(DOOR.x + DOOR.w / 2, DOOR.y + DOOR.h * 0.7, 0, DOOR.x + DOOR.w / 2, DOOR.y + DOOR.h * 0.7, 700);
+    sp.addColorStop(0, `rgba(255,236,205,${0.4 * a + 0.4 * escapeAnim})`); sp.addColorStop(1, "rgba(255,236,205,0)");
+    g.fillStyle = sp; g.fillRect(0, 0, LW, LH);
+  }
+  g.globalCompositeOperation = "source-over";
+
+  // bulb
+  g.fillStyle = "#1a1712"; g.fillRect(bxl - 9, BULB.y - 22, 18, 12);
+  g.shadowColor = "rgba(242,212,155,0.9)"; g.shadowBlur = 50 * Lc * sc;
+  g.fillStyle = `rgb(${Math.round(lerp(40, 255, Lc))},${Math.round(lerp(34, 232, Lc))},${Math.round(lerp(28, 185, Lc))})`;
+  g.beginPath(); g.arc(bxl, BULB.y, 13, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+
+  // blackout scare: the figure is standing by the door when the light comes back
+  drawHorrorOverlay(time);
+  if (cfg.horror && state === "won" && escapeAnim > 0.25 && escapeAnim < 0.42) drawFigure(DOOR.x + DOOR.w / 2, DOOR.y + DOOR.h, 380, 1, time, 0);
+  // writing on the wall that only shows in the dark
+  if (cfg.horror && state === "playing") {
+    const wa = clamp((0.6 - baseLight) / 0.35, 0, 1) * 0.7;
+    if (wa > 0.01) {
+      const pos = [[720, 470], [990, 560], [1010, 570]][roomIdx];
+      g.save(); g.translate(pos[0] + rand(-0.6, 0.6), pos[1]); g.rotate(-0.06);
+      g.font = "italic bold 58px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = `rgba(130,16,10,${wa})`; g.fillText(S()["wall" + (roomIdx + 1)], 0, 0);
+      g.fillStyle = `rgba(130,16,10,${wa * 0.7})`;
+      for (let k = 0; k < 7; k++) g.fillRect(-170 + k * 52 + (k % 2) * 13, 20, 3, 18 + (k * 37 % 50));
+      g.restore();
+    }
+  }
+  // the figure seen in the dark
+  if (peek) {
+    const a = Math.sin(clamp(peek.t / peek.dur, 0, 1) * Math.PI);
+    drawFigure(peek.x, peek.y, peek.h, a * 0.9, time, a * 0.85);
+  }
+  if (scare && scare.type === "blackout" && scare.t >= 0.9 && scare.t < 1.6) drawFigure(1085, 712, 360, 1, time);
+  if (scare && scare.type === "blackout" && scare.t >= 1.6 && scare.t < 2.05) {
+    const k = clamp((scare.t - 1.6) / 0.12, 0, 1);
+    drawFaceCloseup(800 + rand(-6, 6), 430, lerp(120, 330, k), 1, time);
+  }
+
+  if (s > 0) { g.fillStyle = `rgba(110,10,5,${s * 0.2})`; g.fillRect(0, 0, LW, LH); }
+  if (cfg.horror && s > 0) {
+    g.globalCompositeOperation = "multiply";
+    g.fillStyle = `rgb(${Math.round(255 - 70 * s)},${Math.round(255 - 25 * s)},${Math.round(255 - 95 * s)})`;
+    g.fillRect(0, 0, LW, LH);
+    g.globalCompositeOperation = "source-over";
+  }
+  if (wrongFlash) {   // a split-second glimpse of the room as it really is
+    g.fillStyle = "rgba(10,2,2,0.9)"; g.fillRect(0, 0, LW, LH);
+    g.fillStyle = "rgba(120,10,6,0.35)"; g.fillRect(0, 0, LW, LH);
+    drawFigure(800 + rand(-8, 8), 900, 820, 1, time, 1);
+  }
+
+  // close-up view
+  if (panel) {
+    drawPanel(time);
+    g.fillStyle = `rgba(5,4,3,${clamp((1 - Lc) * 0.75, 0, 0.75)})`; g.fillRect(PANEL[0], PANEL[1], PANEL[2], PANEL[3]);
+  }
+
+  // feedback ripples for clicks in the dark
+  ripples = ripples.filter(r => r.t < 1);
+  for (const r of ripples) { g.strokeStyle = `rgba(228,217,191,${0.35 * (1 - r.t)})`; g.lineWidth = 2; g.beginPath(); g.arc(r.x, r.y, 10 + r.t * 40, 0, Math.PI * 2); g.stroke(); }
+
+  // screen-space finishing
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (performance.now() < glitchUntil) {
+    for (let k = 0; k < 7; k++) {
+      const sy = rand(0, H), sh = rand(8, 60) * (W / 1600), dx = rand(-60, 60) * (W / 1600);
+      g.drawImage(cv, 0, sy, W, sh, dx, sy, W, sh);
+    }
+    g.fillStyle = "rgba(120,0,0,0.12)"; g.fillRect(0, 0, W, H);
+  }
+  g.globalAlpha = 0.035 + s * 0.16;
+  g.save(); g.translate(rand(0, 200), rand(0, 200)); g.fillStyle = grainPattern; g.fillRect(-200, -200, W + 400, H + 400); g.restore();
+  g.globalAlpha = 1;
+  const vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vig.addColorStop(0, "rgba(0,0,0,0)"); vig.addColorStop(1, `rgba(0,0,0,${clamp(0.55 + s * 0.35 + beatPulse * s * 0.3, 0, 1)})`);
+  g.fillStyle = vig; g.fillRect(0, 0, W, H);
+  if (transition) {
+    const t = transition.t, a = t < 0.8 ? t / 0.8 : t < 1.7 ? 1 : 1 - (t - 1.7) / 0.8;
+    g.fillStyle = `rgba(0,0,0,${clamp(a, 0, 1)})`; g.fillRect(0, 0, W, H);
+  }
+}
+
+
+/* =========================================================
+   Surreal horror layer: eyes in the walls, a portrait that changes, a stag head with
+   human eyes, moths, black drips, lightning, a warped music box and a clock striking 13.
+   Most of it is tied to the darkness, so it grows as the player's heart rate rises.
+   ========================================================= */
+let mouseL = { x: 800, y: 450 };
+const EYE_SPOTS = [
+  [[140, 120], [480, 560], [1100, 150], [1520, 300], [640, 190]],
+  [[120, 150], [420, 640], [1050, 120], [1510, 560], [770, 270]],
+  [[130, 140], [470, 380], [880, 520], [1530, 200], [560, 630]]
+];
+const DRIP_X = [[70, 480, 700, 1000, 1120, 1480], [90, 760, 1050, 1110, 1450, 1530], [80, 460, 900, 1110, 1460, 1540]];
+const eyes = EYE_SPOTS.map(r => r.map(() => ({ blink: 0, nextBlink: rand(2, 6) })));
+const moths = Array.from({ length: 12 }, (_, i) => ({ a: rand(0, 6.28), r: rand(30, 110), sp: rand(1.5, 3.5) * (i % 2 ? 1 : -1), wob: rand(0, 6), y: rand(-20, 30) }));
+let bigMoth = null, lightning = null, nextLightningAt = 0, drips = [];
+let mbBus = null, mbNext = 0, mbIdx = 0, rainGain = null;
+let wrongFlash = null, nextWrongAt = 0, mouthNextWhisper = 0, escapeTwist = false, houseBreath = null;
+const MOUTH_SPOTS = [[1530, 430], [1530, 390], [1520, 460]];
+const beetles = Array.from({ length: 16 }, () => ({ x: rand(60, 1540), y: rand(60, 860), ang: rand(0, 6.28), sp: rand(40, 90), ph: rand(0, 6) }));
+
+function resetAmbient() {
+  wrongFlash = null; nextWrongAt = performance.now() + rand(20000, 30000); escapeTwist = false;
+  drips = DRIP_X.map(xs => xs.map(x => ({ x, len: 0, drop: -1 })));
+  bigMoth = null; lightning = null; nextLightningAt = rand(10, 18); mbIdx = 0;
+  eyes.forEach(r => r.forEach(e => { e.blink = 0; e.nextBlink = rand(2, 6); }));
+}
+resetAmbient();
+
+function updateAmbient(dt) {
+  if (!cfg.horror) return;
+  const s = visStress;
+  moths.forEach(m => { m.a += m.sp * dt * (1 + s); m.wob += dt * 3; });
+  // black drips creep down the walls while the player is tense
+  drips[roomIdx].forEach(d => {
+    if (s > 0.3) { d.len = Math.min(260, d.len + dt * s * rand(5, 25)); if (d.drop < 0 && Math.random() < dt * 0.3 * s) d.drop = 28 + d.len; }
+    if (d.drop >= 0) { d.drop += dt * 420; if (d.drop > 720) d.drop = -1; }
+  });
+  // a big moth flutters right past the camera
+  if (bigMoth) { bigMoth.t += dt; if (bigMoth.t > 1.6) bigMoth = null; }
+  else if (s > 0.45 && !panel && Math.random() < dt * 0.06) { bigMoth = { t: 0, y0: rand(200, 600), dir: Math.random() < 0.5 ? 1 : -1 }; flutterSound(); }
+  // lightning outside the window in room I; sometimes it shows the figure standing outside
+  if (roomIdx === 0 && !transition && playElapsed > nextLightningAt) {
+    lightning = { t: 0, fig: Math.random() < 0.5 };
+    nextLightningAt = playElapsed + rand(15, 28);
+    setTimeout(thunder, 700);
+    logRow({ event: lightning.fig ? "scare_lightning_figure" : "lightning" });
+  }
+  if (lightning) { lightning.t += dt; if (lightning.t > 0.6) lightning = null; }
+  eyes[roomIdx].forEach(e => { e.nextBlink -= dt; if (e.nextBlink <= 0) { e.blink = 0.18; e.nextBlink = rand(2.5, 7); } if (e.blink > 0) e.blink -= dt; });
+  // beetles wander over the walls and floor
+  beetles.forEach(b => {
+    b.ang += rand(-2.5, 2.5) * dt; b.ph += dt * 18;
+    b.x += Math.cos(b.ang) * b.sp * dt * (0.6 + s); b.y += Math.sin(b.ang) * b.sp * dt * (0.6 + s);
+    if (b.x < 40 || b.x > 1560) { b.ang = Math.PI - b.ang; b.x = clamp(b.x, 40, 1560); }
+    if (b.y < 40 || b.y > 870) { b.ang = -b.ang; b.y = clamp(b.y, 40, 870); }
+  });
+  const dark = clamp((0.72 - baseLight) / 0.32, 0, 1);
+  const now = performance.now();
+  // the mouth in the wall whispers while it is very dark
+  if (dark > 0.55 && !panel && now > mouthNextWhisper) { murmur(now0() + 0.05, 1.2); mouthNextWhisper = now + rand(3500, 5500); }
+  // a split-second "wrong room" frame, only in the dark and never with reduced flashing
+  if (wrongFlash) { wrongFlash.t += dt; if (wrongFlash.t > 0.13) wrongFlash = null; }
+  else if (!cfg.lowFlash && dark > 0.4 && !panel && !transition && now > nextWrongAt) {
+    wrongFlash = { t: 0 }; nextWrongAt = now + rand(20000, 35000);
+    if (ac) { noiseBurst(now0(), 0.15, 0.5, "highpass", 2500); tone(now0(), "sine", 60, 30, 0.4, 0.7, 0.005); }
+    logRow({ event: "scare_subliminal" });
+  }
+}
+const flashLevel = () => {
+  if (!lightning) return 0;
+  const t = lightning.t;
+  return t < 0.06 ? 1 : t < 0.12 ? 0 : t < 0.24 ? 0.8 : Math.max(0, 0.8 - (t - 0.24) * 3);
+};
+
+/* --- drawings --- */
+function wings(x, y, f, hh, rot, color) {
+  g.fillStyle = color;
+  g.beginPath(); g.ellipse(x - f * 0.55, y, f, hh, -rot, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(x + f * 0.55, y, f, hh, rot, 0, Math.PI * 2); g.fill();
+}
+function drawEye(x, y, w, open, irisColor) {
+  if (open <= 0.02) {
+    g.strokeStyle = "rgba(20,14,10,0.7)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x, y + w * 0.25, x + w, y); g.stroke();
+    return;
+  }
+  const hgt = w * 0.5 * open;
+  g.save();
+  g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x, y - hgt * 2, x + w, y); g.quadraticCurveTo(x, y + hgt * 2, x - w, y); g.closePath();
+  g.fillStyle = "rgba(222,212,192,0.95)"; g.fill(); g.clip();
+  const dx = clamp((mouseL.x - x) / 500, -1, 1) * w * 0.45, dy = clamp((mouseL.y - y) / 500, -1, 1) * w * 0.2;
+  g.fillStyle = irisColor; g.beginPath(); g.arc(x + dx, y + dy, w * 0.38, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#050302"; g.beginPath(); g.arc(x + dx, y + dy, w * 0.17, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "rgba(150,30,20,0.55)"; g.lineWidth = 1;
+  for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(x - w + 2, y + (k - 1) * 3); g.lineTo(x - w * 0.45, y + (k - 1) * 2 + 1); g.stroke(); g.beginPath(); g.moveTo(x + w - 2, y + (k - 1) * 3); g.lineTo(x + w * 0.45, y + (k - 1) * 2); g.stroke(); }
+  g.restore();
+  g.strokeStyle = "rgba(20,14,10,0.85)"; g.lineWidth = 1.6;
+  g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x, y - hgt * 2, x + w, y); g.stroke();
+}
+function drawPortrait(time) {
+  const changed = rooms[0] && rooms[0].drawer >= 1;   // after the drawer opens, the portrait is no longer a person
+  g.save(); g.beginPath(); g.rect(962, 312, 106, 86); g.clip();
+  g.fillStyle = "#1b1813"; g.fillRect(962, 312, 106, 86);
+  if (!changed) {
+    g.fillStyle = "#3a332a";
+    g.beginPath(); g.arc(1015, 345, 15, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(1015, 400, 34, 30, 0, Math.PI, 0); g.fill();
+    const dx = clamp((mouseL.x - 1015) / 400, -1, 1) * 2.2, dy = clamp((mouseL.y - 345) / 400, -1, 1) * 1.5;
+    g.fillStyle = "rgba(230,222,200,0.85)";
+    [-6, 6].forEach(o => { g.beginPath(); g.arc(1015 + o + dx, 343 + dy, 1.8, 0, Math.PI * 2); g.fill(); });
+  } else {
+    if (rooms[0].keyTaken) { g.translate(1015, 355); g.rotate(Math.PI); g.translate(-1015, -355); }
+    drawFigure(1015, 420, 110, 1, time, 1);
+  }
+  g.restore();
+}
+function drawStagHead() {
+  const cx = 1015, cy = 225;
+  g.fillStyle = "#2a1a10";
+  g.beginPath(); g.moveTo(cx - 45, cy - 30); g.lineTo(cx + 45, cy - 30); g.lineTo(cx + 40, cy + 40); g.lineTo(cx, cy + 62); g.lineTo(cx - 40, cy + 40); g.closePath(); g.fill();
+  g.strokeStyle = "#4a3a28"; g.lineWidth = 5; g.lineCap = "round";
+  [-1, 1].forEach(sd => {
+    g.beginPath();
+    g.moveTo(cx + sd * 14, cy - 40); g.lineTo(cx + sd * 40, cy - 95);
+    g.moveTo(cx + sd * 27, cy - 66); g.lineTo(cx + sd * 52, cy - 70);
+    g.moveTo(cx + sd * 34, cy - 80); g.lineTo(cx + sd * 30, cy - 112);
+    g.stroke();
+  });
+  g.fillStyle = "#5a4630";
+  g.beginPath(); g.ellipse(cx, cy - 8, 24, 34, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(cx, cy + 26, 13, 16, 0, 0, Math.PI * 2); g.fill();
+  [-1, 1].forEach(sd => { g.beginPath(); g.ellipse(cx + sd * 28, cy - 30, 12, 6, sd * 0.5, 0, Math.PI * 2); g.fill(); });
+  g.fillStyle = "#1a120c"; g.beginPath(); g.ellipse(cx, cy + 36, 6, 4, 0, 0, Math.PI * 2); g.fill();
+}
+/* Parts of the room itself (drawn before the darkness) */
+function drawHorrorRoom(time) {
+  if (!cfg.horror) return;
+  g.fillStyle = "rgba(28,8,6,0.85)";
+  drips[roomIdx].forEach(d => {
+    if (d.len > 1) { g.fillRect(d.x - 2, 28, 4, d.len); g.beginPath(); g.arc(d.x, 28 + d.len, 4, 0, Math.PI * 2); g.fill(); }
+    if (d.drop >= 0) { g.beginPath(); g.ellipse(d.x, d.drop, 3, 6, 0, 0, Math.PI * 2); g.fill(); }
+  });
+  if (roomIdx === 0) drawPortrait(time);
+  if (roomIdx === 2) drawStagHead();
+}
+/* Things that show up in the dark (drawn after the darkness) */
+function drawHorrorOverlay(time) {
+  if (!cfg.horror || state !== "playing") return;
+  const dark = clamp((0.72 - baseLight) / 0.32, 0, 1);
+  // eyes open in the wallpaper one by one as the room darkens, and follow the cursor
+  EYE_SPOTS[roomIdx].forEach(([x, y], i) => {
+    const e = eyes[roomIdx][i];
+    const open = clamp(dark * 1.6 - i * 0.18, 0, 1) * (e.blink > 0 ? 0.05 : 1);
+    if (open > 0.02) drawEye(x, y, 21, open, "#5a3a22");
+  });
+  // the stag head in room III has human eyes
+  if (roomIdx === 2) {
+    const o = clamp(dark * 1.4 + 0.15, 0, 1) * (eyes[2][0].blink > 0 ? 0 : 1);
+    [-1, 1].forEach(sd => drawEye(1015 + sd * 11, 215, 7, o, "#4a6a5a"));
+  }
+  // a pale handprint pressed against the small picture in room II
+  if (roomIdx === 1 && dark > 0) {
+    g.fillStyle = `rgba(200,190,172,${dark * 0.6})`; g.strokeStyle = `rgba(200,190,172,${dark * 0.6})`; g.lineCap = "round";
+    g.beginPath(); g.ellipse(935, 322, 15, 19, 0, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 7;
+    [[918, 262], [928, 252], [940, 252], [951, 262]].forEach(([fx, fy], k) => { g.beginPath(); g.moveTo(921 + k * 9.5, 308); g.lineTo(fx, fy); g.stroke(); });
+    g.beginPath(); g.moveTo(950, 320); g.lineTo(968, 302); g.stroke();
+  }
+  // beetles: more of them as the room darkens
+  const nb = Math.floor(dark * beetles.length);
+  for (let i = 0; i < nb; i++) {
+    const b = beetles[i];
+    g.save(); g.translate(b.x, b.y); g.rotate(b.ang);
+    g.strokeStyle = "rgba(18,12,8,0.95)"; g.lineWidth = 1.4;
+    for (let k = -1; k <= 1; k++) for (const sd of [-1, 1]) {
+      const sw = Math.sin(b.ph + k + (sd > 0 ? Math.PI : 0)) * 2.5;
+      g.beginPath(); g.moveTo(k * 3, sd * 2); g.lineTo(k * 3 + sw, sd * 8); g.stroke();
+    }
+    g.fillStyle = "rgba(18,12,8,0.97)"; g.beginPath(); g.ellipse(0, 0, 7, 4.2, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(7.5, 0, 2.6, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(150,120,90,0.35)"; g.lineWidth = 1; g.beginPath(); g.ellipse(-1, -1.2, 4.5, 1.6, 0, Math.PI, Math.PI * 2); g.stroke();
+    g.restore();
+  }
+  // a mouth opens in the wall and whispers
+  if (dark > 0.55) {
+    const [mx, my] = MOUTH_SPOTS[roomIdx], a = clamp((dark - 0.55) / 0.3, 0, 1), op = (0.35 + 0.65 * Math.abs(Math.sin(time * 7))) * 14;
+    g.fillStyle = `rgba(110,22,18,${a})`;
+    g.beginPath(); g.moveTo(mx - 34, my); g.quadraticCurveTo(mx, my - op - 16, mx + 34, my); g.quadraticCurveTo(mx, my + op + 18, mx - 34, my); g.fill();
+    g.fillStyle = `rgba(5,2,2,${a})`;
+    g.beginPath(); g.moveTo(mx - 26, my); g.quadraticCurveTo(mx, my - op, mx + 26, my); g.quadraticCurveTo(mx, my + op, mx - 26, my); g.fill();
+    g.fillStyle = `rgba(215,205,180,${a * 0.9})`;
+    for (let k = -2; k <= 2; k++) g.fillRect(mx + k * 7 - 2.5, my - op * 0.8, 5, Math.max(2, op * 0.35));
+  }
+  // the candle in room I: a warm flame when calm, a black flame when tense
+  if (roomIdx === 0) {
+    const fh = 14 + Math.sin(time * 13) * 2, blackFlame = visStress > 0.5;
+    g.fillStyle = blackFlame ? "rgba(8,4,4,0.95)" : "rgba(250,200,110,0.9)";
+    g.beginPath(); g.moveTo(885, 490); g.quadraticCurveTo(878 + Math.sin(time * 9) * 2, 484 - fh * 0.5, 885, 490 - fh); g.quadraticCurveTo(892, 484 - fh * 0.5, 885, 490); g.fill();
+    if (blackFlame) { g.strokeStyle = "rgba(160,30,20,0.8)"; g.lineWidth = 1.2; g.stroke(); }
+  }
+  // moths around the bulb: more of them as tension rises
+  const n = 2 + Math.floor(visStress * 10);
+  for (let i = 0; i < n; i++) {
+    const m = moths[i];
+    const x = BULB.x + Math.cos(m.a) * m.r + Math.sin(m.wob) * 8, y = BULB.y + m.y + Math.sin(m.a) * m.r * 0.45;
+    wings(x, y, Math.abs(Math.sin(time * 30 + i)) * 5 + 2, 3, 0.4, "rgba(20,16,12,0.85)");
+  }
+  if (bigMoth) {
+    const p = bigMoth.t / 1.6, x = bigMoth.dir > 0 ? lerp(-150, 1750, p) : lerp(1750, -150, p), y = bigMoth.y0 + Math.sin(p * 12) * 60;
+    wings(x, y, Math.abs(Math.sin(time * 25)) * 70 + 20, 34, 0.5, "rgba(12,10,8,0.85)");
+    g.beginPath(); g.ellipse(x, y, 10, 36, 0, 0, Math.PI * 2); g.fill();
+  }
+  // lightning
+  const fl = flashLevel();
+  if (fl > 0 && roomIdx === 0) {
+    g.save(); g.beginPath(); g.rect(170, 210, 240, 250); g.clip();
+    g.fillStyle = `rgba(220,230,255,${fl})`; g.fillRect(170, 210, 240, 250);
+    if (lightning.fig) drawFigure(300, 520, 300, 1, time, 0.25);
+    g.restore();
+    g.fillStyle = "#2a2519"; g.fillRect(286, 210, 10, 250); g.fillRect(170, 330, 240, 10);
+    if (!cfg.lowFlash) { g.fillStyle = `rgba(200,215,255,${fl * 0.18})`; g.fillRect(0, 0, LW, LH); }
+  }
+}
+
+/* --- sounds --- */
+function flutterSound() { if (!ac) return; const t = now0(); for (let i = 0; i < 12; i++) noiseBurst(t + i * 0.05, 0.04, 0.12, "bandpass", 260, 2); }
+function thunder() { if (!ac || state !== "playing") return; const t = now0(); noiseBurst(t, 2.8, 0.5, "lowpass", 180); tone(t, "sine", 50, 30, 2.2, 0.35, 0.2); }
+function bell() {
+  if (!ac) return;
+  const t = now0();
+  [[1, 0.12], [2.4, 0.05], [5.95, 0.025]].forEach(([m, a]) => tone(t, "sine", 196 * m, 196 * m, 3, a, 0.004));
+}
+function chimeThirteen() {
+  logRow({ event: "clock_strikes_13" });
+  for (let i = 0; i < 13; i++) setTimeout(() => { if (state === "playing" && roomIdx === 2) bell(); }, i * 1150);
+}
+/* A warped music box: an original little tune that slows down and goes flat as tension rises */
+const MB_NOTES = [[76, 1], [72, 1], [69, 1], [71, 1], [72, 2], [71, 1], [68, 1], [69, 2], [0, 1], [76, 1], [74, 1], [72, 1], [71, 1], [69, 1], [68, 1], [64, 2], [0, 3]];
+function scheduleMusicBox() {
+  if (!ac || !cfg.horror || state !== "playing" || paused) return;
+  if (!mbBus) {
+    mbBus = ac.createGain(); mbBus.gain.value = 0.9;
+    const rev = ac.createConvolver(); rev.buffer = getImpulse();
+    const rg = ac.createGain(); rg.gain.value = 0.6;
+    mbBus.connect(master); mbBus.connect(rev).connect(rg).connect(master);
+  }
+  const beat = 0.42 * (1 + visStress * 0.9);
+  if (mbNext < ac.currentTime) mbNext = ac.currentTime + 0.1;
+  while (mbNext < ac.currentTime + 0.2) {
+    const [n, d] = MB_NOTES[mbIdx % MB_NOTES.length]; mbIdx++;
+    if (n) mbNote(mbNext, n);
+    mbNext += beat * d;
+  }
+}
+function mbNote(t, midi) {
+  const detune = -visStress * 70 + rand(-12, 12);
+  const f = 440 * Math.pow(2, (midi - 69) / 12);
+  [[1, 0.05], [2.01, 0.018], [3.98, 0.008]].forEach(([mult, amp]) => {
+    const o = ac.createOscillator(); o.type = "sine"; o.frequency.value = f * mult; o.detune.value = detune;
+    const gg = ac.createGain(); gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(amp, t + 0.005); gg.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    o.connect(gg).connect(mbBus); o.start(t); o.stop(t + 1.5);
+  });
+}
+/* Rain against the window in room I */
+function updateAmbientAudio() {
+  if (!ac) return;
+  if (!rainGain) {
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2600; bp.Q.value = 0.6;
+    rainGain = ac.createGain(); rainGain.gain.value = 0;
+    n.connect(bp).connect(rainGain).connect(master); n.start();
+  }
+  rainGain.gain.setTargetAtTime(cfg.horror && state === "playing" && !paused && roomIdx === 0 ? 0.03 : 0, ac.currentTime, 0.6);
+  if (!houseBreath) {
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420;
+    houseBreath = ac.createGain(); houseBreath.gain.value = 0;
+    n.connect(lp).connect(houseBreath).connect(master); n.start();
+  }
+  const on = cfg.horror && state === "playing" && !paused && visStress > 0.3;
+  const br = on ? visStress * 0.09 * (0.5 + 0.5 * Math.sin(ac.currentTime * 2 * Math.PI * 0.13)) : 0;
+  houseBreath.gain.setTargetAtTime(br, ac.currentTime, 0.15);
+}
+
+/* =========================================================
+   8. Interaction
+   ========================================================= */
+function toLogical(e) {
+  const k = cv.width / cv.clientWidth;
+  return { x: (e.clientX * k - ox) / sc, y: (e.clientY * k - oy) / sc };
+}
+
+function hotspots() {
+  const R = rooms[roomIdx], list = [];
+  const doorRect = [DOOR.x, DOOR.y, DOOR.w, DOOR.h];
+  if (roomIdx === 0) {
+    if (!R.drawerUnlocked) list.push({ r: [730, 592, 100, 60], min: 0.35, act: () => openPanel("drawerLock") });
+    if (R.drawer >= 1 && !R.noteTaken) list.push({ r: [685, 594, 74, 44], min: 0.25, act: () => { R.noteTaken = true; addItem("note"); } });
+    if (R.drawer >= 1 && !R.keyTaken) list.push({ r: [800, 594, 66, 44], min: 0.25, act: () => { R.keyTaken = true; addItem("key1"); } });
+  }
+  if (roomIdx === 1) {
+    list.push({ r: [434, 210, 252, 340], min: 0.2, act: () => openPanel("mirror") });
+    if (!R.solved) list.push({ r: [DOOR.x + DOOR.w / 2 - 62, DOOR.y + 168, 124, 52], min: 0.3, act: () => openPanel("symbolLock") });
+  }
+  if (roomIdx === 2) {
+    if (!R.solved) list.push({ r: [595, 175, 250, 250], min: 0.3, act: () => openPanel("clock") });
+    if (R.solved && R.caseAnim >= 1 && !R.keyTaken) list.push({ r: [670, 600, 100, 70], min: 0.25, act: () => { R.keyTaken = true; addItem("key3"); } });
+  }
+  list.push({ r: doorRect, min: 0.15, act: () => doorAction() });
+  return list;
+}
+
+function doorAction() {
+  const R = rooms[roomIdx];
+  if (R.door >= 1) { goNext(); return; }
+  if (R.doorUnlocked) return;
+  if (roomIdx === 1) { openPanel("symbolLock"); return; }
+  const need = roomIdx === 0 ? "key1" : "key3";
+  if (selected === need) {
+    removeItem(need); sfx.unlock(); R.doorUnlocked = true;
+    logRow({ event: `door${roomIdx + 1}_unlocked` });
+    setTimeout(() => { R.opening = true; sfx.door(); }, 500);
+  } else {
+    sfx.rattle(); R.shake = 1; say("locked");
+  }
+}
+
+function goNext() {
+  if (roomIdx < 2) {
+    transition = { t: 0, to: roomIdx + 1, switched: false };
+    sfx.steps();
+  } else endGame(true, "escaped");
+}
+
+let lastBreathLine = -1e9;
+function openPanel(name) {
+  panel = name; sfx.click(); logRow({ event: "look_" + name });
+  let delay = 400;
+  if (name === "mirror" && cfg.horror !== false) {
+    const M = rooms[1];
+    if (!M.openedOnce) { M.openedOnce = true; startScare("mirrorFace"); delay = 2300; }
+    else if (!M.revealed && Math.random() < 0.35) startScare("mirrorGlimpse");
+  }
+  // opening the mirror before it has cleared: "Control your breathing." (at most every 15 s)
+  if (name === "mirror" && !rooms[1].revealed && performance.now() - lastBreathLine > 15000) {
+    lastBreathLine = performance.now();
+    setTimeout(() => { if (panel === "mirror") say("breath", true); }, delay);
+  }
+}
+function closePanel() { panel = null; dragHand = null; }
+
+function panelClick(p) {
+  const [px, py, pw] = PANEL;
+  if (p.x > px + pw - 70 && p.y < py + 70) { closePanel(); return; }
+  if (panel === "drawerLock") {
+    const R = rooms[0]; if (R.drawerUnlocked) return;
+    for (let i = 0; i < 4; i++) {
+      const x = wheelX(i);
+      if (Math.abs(p.x - x) < 62 && p.y > 300 && p.y < 600) {
+        R.wheels[i] = (R.wheels[i] + (p.y < 445 ? 1 : 9)) % 10; sfx.click();
+        if (R.wheels.join("") === R.code.join("")) {
+          R.drawerUnlocked = true; sfx.unlock(); logRow({ event: "drawer_code_solved" });
+          setTimeout(() => { closePanel(); R.drawerOpening = true; sfx.drawer(); }, 700);
+        }
+      }
+    }
+  }
+  if (panel === "symbolLock") {
+    const R = rooms[1]; if (R.solved) return;
+    for (let i = 0; i < 4; i++) {
+      const x = wheelX(i);
+      if (Math.abs(p.x - x) < 60 && p.y > 385 && p.y < 515) {
+        R.slots[i] = (R.slots[i] + 1) % 6; sfx.click();
+        if (R.slots.every((v, k) => v === R.symbols[k])) {
+          R.solved = true; R.doorUnlocked = true; sfx.unlock(); logRow({ event: "symbol_lock_solved" });
+          setTimeout(() => { closePanel(); R.opening = true; sfx.door(); }, 800);
+        }
+      }
+    }
+  }
+  if (panel === "clock") {
+    const R = rooms[2]; if (R.solved) return;
+    const d = Math.hypot(p.x - 800, p.y - 435);
+    if (d < 260) { dragHand = d > 150 ? "m" : "h"; setHand(p); }
+  }
+}
+
+function setHand(p) {
+  const R = rooms[2];
+  let a = Math.atan2(p.x - 800, -(p.y - 435)); if (a < 0) a += Math.PI * 2;
+  const step = Math.round(a / (Math.PI * 2) * 12) % 12;
+  if (dragHand === "h") { const nh = step === 0 ? 12 : step; if (nh !== R.h) { R.h = nh; sfx.click(); } }
+  else { const nm = step * 5; if (nm !== R.m) { R.m = nm; sfx.click(); } }
+}
+function checkClock() {
+  const R = rooms[2];
+  if (!R.solved && R.h === R.target.h && R.m === R.target.m) {
+    R.solved = true; sfx.unlock(); logRow({ event: "clock_solved" });
+    setTimeout(() => { closePanel(); R.caseOpening = true; sfx.door(); }, 700);
+  }
+}
+
+cv.addEventListener("pointerdown", e => {
+  if (state !== "playing" || transition) return;
+  const p = toLogical(e);
+  if (panel) {
+    if (inRect(p, PANEL)) panelClick(p); else closePanel();
+    return;
+  }
+  for (const hs of hotspots()) {
+    if (inRect(p, hs.r)) {
+      if (baseLight < hs.min) { sfx.fumble(); ripples.push({ x: p.x, y: p.y, t: 0 }); logRow({ event: "too_dark_click" }); say("dark"); }
+      else hs.act();
+      return;
+    }
+  }
+  // clicked somewhere with nothing to interact with
+  ripples.push({ x: p.x, y: p.y, t: 0.4 });
+  logRow({ event: "empty_click" });
+  say(baseLight < 0.3 ? "dark" : "nothing");
+});
+cv.addEventListener("pointermove", e => {
+  mouseL = toLogical(e);
+  if (state !== "playing") { cv.style.cursor = "default"; return; }
+  const p = toLogical(e);
+  if (dragHand && panel === "clock") { setHand(p); return; }
+  let pointer = false;
+  if (panel) pointer = inRect(p, PANEL);
+  else for (const hs of hotspots()) if (inRect(p, hs.r) && baseLight >= hs.min) { pointer = true; break; }
+  cv.style.cursor = pointer ? "pointer" : "default";
+});
+window.addEventListener("pointerup", () => { if (dragHand) { dragHand = null; checkClock(); } });
+
+/* Inventory */
+const ICONS = {
+  note: `<svg width="40" height="40" viewBox="0 0 40 40"><path d="M5 9 L35 7 L34 30 L26 33 L18 30 L6 32 Z" fill="#d9cfb4"/><circle cx="20" cy="19" r="7" fill="none" stroke="#2a2218" stroke-width="1.6"/><path d="M20 19 L20 14 M20 19 L24 21" stroke="#2a2218" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  key1: `<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="12" cy="20" r="6" fill="none" stroke="#9a978c" stroke-width="3"/><rect x="17" y="18.5" width="17" height="3" fill="#9a978c"/><rect x="29" y="20" width="3" height="6" fill="#9a978c"/><rect x="24" y="20" width="2.5" height="4.5" fill="#9a978c"/></svg>`,
+  key3: `<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="12" cy="20" r="6" fill="none" stroke="#c9a85c" stroke-width="3"/><rect x="17" y="18.5" width="17" height="3" fill="#c9a85c"/><rect x="29" y="20" width="3" height="6" fill="#c9a85c"/><rect x="24" y="20" width="2.5" height="4.5" fill="#c9a85c"/></svg>`
+};
+const ITEM_NAME = { note: "itemNote", key1: "itemKey1", key3: "itemKey3" };
+let lastAdded = null;
+function addItem(id) { inventory.push(id); lastAdded = id; sfx.pickup(); logRow({ event: "item_" + id }); renderInventory(); }
+function removeItem(id) { inventory = inventory.filter(x => x !== id); if (selected === id) selected = null; renderInventory(); }
+function renderInventory() {
+  const box = $("slots"); if (!box) return;
+  box.innerHTML = "";
+  inventory.forEach(id => {
+    const b = document.createElement("button");
+    b.className = "slot" + (selected === id ? " sel" : "") + (lastAdded === id ? " pop" : "");
+    b.innerHTML = ICONS[id]; b.title = S()[ITEM_NAME[id]]; b.setAttribute("aria-label", S()[ITEM_NAME[id]]);
+    b.addEventListener("click", () => {
+      if (state !== "playing" || transition) return;
+      if (id === "note") { openPanel("note"); return; }
+      selected = selected === id ? null : id; sfx.click(); lastAdded = null; renderInventory();
+    });
+    box.appendChild(b);
+  });
+  if (inventory.length === 0) { const sp = document.createElement("div"); sp.className = "slot"; sp.style.cursor = "default"; sp.style.opacity = "0.35"; box.appendChild(sp); }
+  lastAdded = null;
+}
+
+/* =========================================================
+   9. Game flow
+   ========================================================= */
+function setCenter(big, small) { $("centerBig").textContent = big; $("centerSmall").textContent = small; }
+
+function resetWorld() {
+  rooms = newRooms(); roomIdx = 0; inventory = []; selected = null; panel = null; transition = null; scare = null;
+  playElapsed = 0; inDanger = false; dangerTime = 0; stingCount = 0; extraScareIdx = 0; escapeAnim = 0; bulbOut = 0;
+  resetAmbient();
+  peek = null; nextPeekAt = performance.now() + 8000; nextKnockAt = rand(25, 40); riseBoost = 0; glitchUntil = 0;
+  renderInventory();
+}
+
+function startCalibration() {
+  state = "calibrating"; calibSamples = []; firstPacketAt = null; paused = false;
+  $("btnPause").classList.add("hidden"); $("pauseScreen").classList.add("hidden");
+  resetWorld();
+  $("startScreen").classList.add("hidden"); $("endScreen").classList.add("hidden");
+  $("inv").classList.add("hidden");
+  $("hud").classList.toggle("hidden", !hudVisible);
+  if (ac) master.gain.setTargetAtTime(0.9, ac.currentTime, 0.8);
+  logRow({ event: "calibration_start" });
+}
+function finishCalibration() {
+  baseline = calibSamples.length ? median(calibSamples) : (latestHR ?? 70);
+  logRow({ event: "calibration_done" });
+  startPlaying();
+}
+function startPlaying() {
+  resetWorld(); simSpike = 0; ctrlSpike = 0; paused = false; runNo++;
+  $("btnPause").classList.remove("hidden"); $("pauseScreen").classList.add("hidden");
+  state = "playing"; endReason = null;
+  $("endScreen").classList.add("hidden"); $("inv").classList.remove("hidden");
+  if (ac) master.gain.setTargetAtTime(0.9, ac.currentTime, 0.8);
+  hintUntil = performance.now() + 3500; setCenter("", S()[cfg.rules ? "hintRules" : "hint"]); $("center").style.opacity = 1;
+  logRow({ event: "play_start" });
+  setTimeout(() => { if (state === "playing" && roomIdx === 0) say("start", true); }, 600);
+}
+function startScare(type) {
+  scare = { type, t: 0 };
+  logRow({ event: "scare_" + type });
+  if (type === "window") { sting(); sfx.whoosh(); }
+  if (type === "mirror") { sting(); }
+  if (type === "mirrorFace") { scream(); sting(); glitch(0.5); triggerFlicker(0.25, 0.2); }
+  if (type === "mirrorGlimpse") { breathBehind(); }
+  if (type === "blackout") { sfx.bulbOff(); }
+}
+function glitch(sec) { if (!cfg.lowFlash) glitchUntil = performance.now() + sec * 1000; }
+
+/* Extra horror, tied to the darkness: the darker the room, the more the figure shows itself */
+const PEEK_SPOTS = [
+  [[90, 720, 330], [1480, 720, 320], [520, 720, 290]],
+  [[110, 720, 330], [1490, 720, 320], [800, 720, 280]],
+  [[120, 720, 330], [1500, 720, 320], [950, 712, 300]]
+];
+function updateHorror(dt, now) {
+  if (!cfg.horror || transition || panel) return;
+  if (peek) { peek.t += dt; if (peek.t > peek.dur) peek = null; }
+  // a peek: only when the room is dark enough
+  if (!peek && !scare && baseLight < 0.62 && now > nextPeekAt) {
+    const spot = PEEK_SPOTS[roomIdx][randInt(0, 2)];
+    peek = { x: spot[0], y: spot[1], h: spot[2], t: 0, dur: rand(0.6, 1.0) };
+    nextPeekAt = now + rand(5000, 9000);
+    breathBehind(); logRow({ event: "scare_peek" });
+  }
+  // knocking from the other side of a closed door
+  const R = rooms[roomIdx];
+  if (playElapsed > nextKnockAt && R.door <= 0 && !scare) {
+    const n = randInt(3, 4);
+    knockSound(n);
+    for (let i = 0; i < n; i++) setTimeout(() => { if (rooms[roomIdx]) rooms[roomIdx].shake = 1.3; }, i * 340);
+    if (mode === "sim") { simSpike = Math.min(30, simSpike + 6); showSimHR(); }
+    if (cfg.control) ctrlSpike = Math.min(0.8, ctrlSpike + 0.3);
+    nextKnockAt = playElapsed + rand(35, 60);
+    logRow({ event: "scare_knock" });
+  }
+}
+function endGame(won, reason) {
+  state = won ? "won" : "lost"; endReason = reason; panel = null; paused = false;
+  logRow({ event: won ? "escaped" : reason === "quit" ? "quit" : "lost_" + reason });
+  $("inv").classList.add("hidden"); $("btnPause").classList.add("hidden"); $("pauseScreen").classList.add("hidden");
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (reason === "quit") { if (ac) master.gain.setTargetAtTime(0.25, ac.currentTime, 0.4); setTimeout(showEndScreen, 500); return; }
+  if (won) sfx.escape(); else sfx.pop();
+  setTimeout(showEndScreen, won ? 3600 : 3200);
+}
+
+function setPaused(v) {
+  if (state !== "playing" || paused === v) return;
+  paused = v;
+  if (v) { closePanel(); if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+  $("pauseScreen").classList.toggle("hidden", !v);
+  if (ac) master.gain.setTargetAtTime(v ? 0.25 : 0.9, ac.currentTime, 0.3);
+  logRow({ event: v ? "pause" : "resume" });
+}
+
+function nextPlayer() {
+  if (unsavedEvents && !window.confirm(S().unsaved)) return;
+  log.length = 0; unsavedEvents = false; runNo = 0; baseline = null; participant = "";
+  state = "menu"; paused = false; resetWorld(); visStress = 0;
+  $("endScreen").classList.add("hidden"); $("hud").classList.add("hidden");
+  $("playerId").value = ""; $("startScreen").classList.remove("hidden");
+  if (ac) master.gain.setTargetAtTime(0.9, ac.currentTime, 0.8);
+}
+function showEndScreen() {
+  const v = { t: mmss(playElapsed), k: roomIdx + 1 };
+  const key = state === "won" ? "win" : endReason === "time" ? "time" : endReason === "quit" ? "quit" : "panic";
+  $("endTitle").textContent = S()[key + "Title"];
+  $("endText").textContent = fmt(S()[key + "Text"], v);
+  let stats = fmt(S().stats, { b: baseline.toFixed(0), s: stingCount, r: log.length });
+  if (mode === "sim" && endReason === "panic") stats += " " + fmt(S().simPanic, { x: (baselineUsed() + cfg.danger).toFixed(0), y: cfg.dangerSec });
+  $("endStats").textContent = stats;
+  survey = {}; document.querySelectorAll(".scale button").forEach(b => b.classList.remove("on")); $("surveyThanks").textContent = ""; $("q0b").value = "";
+  $("q0Box").classList.toggle("hidden", cfg.rules);     // rules hidden: ask whether they noticed the room reacting
+  $("q0aBox").classList.toggle("hidden", !cfg.rules);   // rules shown: ask whether they felt in control
+  $("endScreen").classList.remove("hidden");
+}
+
+let airLevel = 0;
+function update(dt, now) {
+  if (latestHR != null) { const m = cycleMeanHR(); if (smoothHR == null) smoothHR = m; smoothHR += (m - smoothHR) * (1 - Math.exp(-dt / 1.2)); }
+  if (mode === "sim" && simSpike > 0) { simSpike *= Math.exp(-dt / 7); if (simSpike < 0.3) simSpike = 0; }
+  if (mode === "sim" && cfg.breath) { simBreathSig += ((simInhale ? 1 : -1) - simBreathSig) * (1 - Math.exp(-dt / 0.9)); feedBreath(simBreathSig, now / 1000, 0.5); }
+  for (const d of dust) { d.x += d.vx * dt; d.y += d.vy * dt; if (d.x < 250 || d.x > 1350) d.vx *= -1; if (d.y < 100 || d.y > 720) d.vy *= -1; }
+  ripples.forEach(r => r.t += dt * 1.6);
+  beatPulse *= Math.exp(-dt / 0.15);
+  while (ac && beatQueue.length && beatQueue[0] <= ac.currentTime) {
+    beatQueue.shift();
+    if (rooms[2]) { rooms[2].sec = (rooms[2].sec + 1) % 60; rooms[2].pend *= -1; }
+    beatPulse = 1;   // the edges of the screen throb with each heartbeat
+  }
+
+  let target = 0; airLevel = 0;
+
+  if (state === "calibrating") {
+    if (firstPacketAt == null) setCenter(S().waitBig, S().waitSmall);
+    else { const remain = cfg.calibSec - (now - firstPacketAt) / 1000; setCenter(Math.max(0, Math.ceil(remain)), S().calibSmall); if (remain <= 0) finishCalibration(); }
+    $("center").style.opacity = 1;
+  }
+
+  if (state === "playing" && paused) return;    // everything holds still while paused
+
+  if (state === "playing") {
+    if (!transition) playElapsed += dt;
+    const rel = smoothHR - baselineUsed();
+    riseBoost *= Math.exp(-dt / 4);
+    if (cfg.control) {
+      // Control condition: darkness follows a fixed script (slow drift + a rise after each scare), never the player's body
+      ctrlSpike *= Math.exp(-dt / 10);
+      target = clamp(0.12 + 0.08 * Math.sin(playElapsed / 23) + ctrlSpike, 0, 1);
+      inDanger = false; dangerTime = 0;
+    } else {
+      target = clamp((rel - cfg.deadzone) / cfg.rangeBpm + riseBoost, 0, 1);
+      // panic with hysteresis
+      if (!inDanger && rel > cfg.danger) { inDanger = true; logRow({ event: "panic_enter" }); }
+      else if (inDanger && rel < cfg.danger - 3) { inDanger = false; logRow({ event: "panic_leave" }); }
+      dangerTime = inDanger ? dangerTime + dt : 0;
+      if (cfg.dangerLose && dangerTime >= cfg.dangerSec) { endGame(false, "panic"); return finish(dt, target); }
+    }
+    if (playElapsed >= cfg.timeLimit) { endGame(false, "time"); return finish(dt, target); }
+
+    while (extraScareIdx < cfg.scares.length && playElapsed >= cfg.scares[extraScareIdx]) { sting(); logRow({ event: "scare_timed" }); extraScareIdx++; }
+    updateHorror(dt, now);
+    updateAmbient(dt);
+
+    // room animations
+    const R = rooms[roomIdx];
+    if (R.shake > 0) R.shake = Math.max(0, R.shake - dt * 3);
+    if (R.opening && R.door < 1) R.door = Math.min(1, R.door + dt / 1.6);
+    if (roomIdx === 0 && R.drawerOpening && R.drawer < 1) { R.drawer = Math.min(1, R.drawer + dt / 0.75); if (R.drawer >= 1) startScare("window"); }
+    if (roomIdx === 2 && R.caseOpening && R.caseAnim < 1) { R.caseAnim = Math.min(1, R.caseAnim + dt / 1.2); if (R.caseAnim >= 1) startScare("blackout"); }
+
+    // Room 2: breathing clears the mirror
+    if (roomIdx === 1) {
+      const M = rooms[1];
+      const before = M.fog;
+      if (cfg.control) {
+        // control: the fog clears by itself while the mirror is being looked at
+        if (panel === "mirror") M.fog -= dt * 0.05; else M.fog += dt * 0.01;
+      } else if (breathLive()) {
+        // any long, slow breath phase (in or out) clears the fog; fast breathing brings it back
+        const ph = phaseSeconds(), br = breathRate(), fast = br != null && br > 14;
+        if (!fast && ph > 0.8 && ph < 10) M.fog -= dt * 0.14 * (br != null && br <= cfg.slow ? 1.5 : 1);
+        else if (fast) M.fog += dt * 0.06;
+        else M.fog += dt * 0.01;
+      } else {
+        // fallback without a breathing signal: calm heart rate clears it
+        if (rel <= cfg.margin) M.fog -= dt * 0.05; else M.fog += dt * 0.02;
+      }
+      M.fog = clamp(M.fog, 0, M.revealed ? 0.3 : 1);
+      airLevel = clamp((before - M.fog) / dt * 8, 0, 1);
+      if (!M.revealed && M.fog <= 0.06) { M.revealed = true; logRow({ event: "mirror_revealed" }); startScare("mirror"); }
+    }
+
+    if (scare) {
+      scare.t += dt;
+      if (scare.type === "blackout" && scare.t >= 0.9 && !scare.lit) { scare.lit = true; sfx.bulbOn(); sting(); }
+      if (scare.type === "blackout" && scare.t >= 1.6 && !scare.lunged) { scare.lunged = true; scream(); glitch(0.45); triggerFlicker(0.3, 0.15); }
+      if (scare.t > 2.6) scare = null;
+    }
+
+    if (transition) {
+      transition.t += dt;
+      if (!transition.switched && transition.t >= 0.8) {
+        transition.switched = true; roomIdx = transition.to; panel = null;
+        const line = roomIdx === 1 ? "mirror" : "clock";
+        if (roomIdx === 2 && cfg.horror) setTimeout(() => { if (state === "playing" && roomIdx === 2) chimeThirteen(); }, 4200);
+        setTimeout(() => { if (state === "playing") say(line, true); }, 1300);
+        $("invRoom").textContent = ROMAN[roomIdx]; logRow({ event: "enter_room_" + (roomIdx + 1) });
+      }
+      if (transition.t >= 2.5) transition = null;
+    }
+
+    const dangerFrac = clamp(dangerTime / cfg.dangerSec, 0, 1);
+    const fc = ((visStress > 0.45 ? visStress * 0.03 : 0) + dangerFrac * 0.08) * (cfg.lowFlash ? 0.3 : 1);
+    if (now > flickerUntil && Math.random() < fc * dt * 60) triggerFlicker(rand(0.04, 0.18), rand(0.1, 0.5));
+    if (now > hintUntil) $("center").style.opacity = 0;
+    $("invTime").textContent = mmss(cfg.timeLimit - playElapsed);
+    $("invRoom").textContent = ROMAN[roomIdx];
+  }
+
+  if (state === "won") {
+    escapeAnim = Math.min(1, escapeAnim + dt / 2.5); if (rooms[2]) rooms[2].door = 1;
+    if (cfg.horror && !escapeTwist && escapeAnim > 0.25) { escapeTwist = true; sting(); logRow({ event: "scare_doorway" }); }
+  }
+  if (state === "lost") bulbOut = Math.min(1, bulbOut + dt / 0.4);
+  if (state === "won" || state === "lost") $("center").style.opacity = 0;
+  finish(dt, target);
+}
+function finish(dt, target) { visStress += (target - visStress) * (1 - Math.exp(-dt / 0.6)); }
+
+/* HUD (researcher view) */
+let lastAudio = 0, lastHud = 0;
+function updateHud(now) {
+  if (!hudVisible || state === "menu") return;
+  const T = S(), stale = lastPacketAt && now - lastPacketAt > 5000, r = rmssd(), br = breathRate();
+  const rows = [
+    [T.hCond, cfg.control ? T.condCtrl : T.condBio], [T.hMode, mode === "sim" ? T.hSimMode : T.hDevice], [T.hConn, fmt(T[connKey], connArg)], [T.hBreathSrc, T[breathSrcKey]],
+    [T.hHR, latestHR != null ? latestHR + " bpm" : "—"], [T.hSmooth, smoothHR != null ? smoothHR.toFixed(1) + " bpm" : "—"],
+    [T.hBase, baseline != null ? baseline.toFixed(1) + " bpm" : T.measuring],
+    [T.hBaseUsed, baselineUsed() != null ? baselineUsed().toFixed(1) + " bpm" : "—"],
+    [T.hDangerLine, baseline != null ? "> " + (baselineUsed() + cfg.danger).toFixed(0) + " bpm" : "—"],
+    [T.hStress, (visStress * 100).toFixed(0) + "%"], [T.hLight, (baseLight * 100).toFixed(0) + "%"],
+    [T.hRmssd, r != null ? r.toFixed(1) + " ms" : "—"],
+    [T.hBreath, br != null ? br.toFixed(1) + "/min" + (br <= cfg.slow ? " (" + T.hSlow + ")" : "") : "—"],
+    [T.hExhale, exhaleSeconds().toFixed(1) + " s"],
+    [T.hRoom, ROMAN[roomIdx]], [T.hFog, rooms[1] ? (rooms[1].fog * 100).toFixed(0) + "%" : "—"],
+    [T.hDanger, dangerTime.toFixed(1) + " / " + cfg.dangerSec + " s"],
+    [T.hLeft, state === "playing" ? mmss(cfg.timeLimit - playElapsed) : "—"]
+  ];
+  let html = rows.map(([k, v]) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`).join("");
+  if (!contactOK) html += `<div class="warn">${T.hNoContact}</div>`;
+  if (stale) html += `<div class="warn">${T.hStale}</div>`;
+  html += `<div class="tip">${T.hTip}</div>`;
+  $("hud").innerHTML = html;
+}
+
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (state !== "menu") update(dt, now);
+  render(now / 1000);
+  if (now - lastAudio > 100) { updateAudio(visStress, state === "playing" ? clamp(dangerTime / cfg.dangerSec, 0, 1) : 0, airLevel); lastAudio = now; }
+  scheduleBeats();
+  scheduleMusicBox(); updateAmbientAudio();
+  if (now - lastHud > 250) { updateHud(now); if (mode === "sim") { syncFogSlider(); showSimHR(); } lastHud = now; }
+  requestAnimationFrame(frame);
+}
+
+/* Export */
+const csvCell = v => { v = String(v ?? ""); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function exportCSV() {
+  const cols = ["participant", "run", "condition", "rules", "t", "state", "room", "hr", "smooth_hr", "baseline", "baseline_used", "rr_ms", "rmssd", "breath_rate", "stress", "light", "fog", "danger_time", "time_left", "event"];
+  const lines = [cols.join(",")].concat(log.map(row => cols.map(c => csvCell(row[c])).join(",")));
+  unsavedEvents = false;
+  const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  const who = (participant || "player").replace(/[^\w-]/g, "_");
+  a.download = `three-doors-${who}-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* Buttons and keys */
+$("btnLang").addEventListener("click", () => { lang = lang === "en" ? "zh" : "en"; applyLang(); });
+function takePlayerId() {
+  const v = $("playerId").value.trim();
+  participant = v || "P" + new Date().toTimeString().slice(0, 5).replace(":", "");
+}
+$("btnConnect").addEventListener("click", async () => {
+  $("startError").textContent = ""; readConfig(); initAudio(); takePlayerId();
+  if (device && device.gatt.connected) { mode = "device"; startCalibration(); return; }   // strap still connected from the last player
+  try { await connectH10(); mode = "device"; startCalibration(); }
+  catch (e) { $("startError").textContent = e.name === "NotFoundError" ? S().noDevice : (e.message || String(e)); }
+});
+$("btnSim").addEventListener("click", () => { readConfig(); initAudio(); takePlayerId(); mode = "sim"; startSim(); startCalibration(); });
+$("btnPause").addEventListener("click", () => setPaused(true));
+$("btnResume").addEventListener("click", () => setPaused(false));
+$("btnQuit").addEventListener("click", () => { paused = false; endGame(false, "quit"); });
+$("btnNext").addEventListener("click", nextPlayer);
+$("q0b").addEventListener("change", e => { if (e.target.value.trim()) logRow({ event: "survey_reacted_to=" + e.target.value.trim() }); });
+document.querySelectorAll(".scale").forEach(group => group.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  group.querySelectorAll("button").forEach(x => x.classList.remove("on")); b.classList.add("on");
+  survey[group.id] = b.dataset.v;
+  const label = { q0: "survey_noticed_reaction=", q0a: "survey_felt_control=", q1: "survey_game_vs_training=", q2: "survey_play_again=" }[group.id];
+  logRow({ event: label + b.dataset.v });
+  if ((cfg.rules ? survey.q0a : survey.q0) && survey.q1 && survey.q2) $("surveyThanks").textContent = S().thanks;
+}));
+$("btnExport").addEventListener("click", exportCSV);
+$("btnAgain").addEventListener("click", () => startPlaying());
+$("btnRecalib").addEventListener("click", () => startCalibration());
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "h" || e.key === "H") { hudVisible = !hudVisible; $("hud").classList.toggle("hidden", !hudVisible || state === "menu"); }
+  if (e.key === "e" || e.key === "E") exportCSV();
+  if (e.key === "f" || e.key === "F") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); }
+  if ((e.key === "b" || e.key === "B") && mode === "device" && gattServer && gattServer.connected && cfg.breath) {
+    accRetries = 0; breathSrcKey = "accRetry"; logRow({ event: "acc_manual_retry" }); startAcc(gattServer);
+  }
+  if (e.key === "Escape") { if (panel) closePanel(); else if (state === "playing") setPaused(!paused); }
+  if (mode === "sim" && e.key === "ArrowUp") { setSimHR(simHR + 2); e.preventDefault(); }
+  if (mode === "sim" && e.key === "ArrowDown") { setSimHR(simHR - 2); e.preventDefault(); }
+  if (mode === "sim" && e.code === "Space") { simInhale = true; e.preventDefault(); }
+});
+window.addEventListener("keyup", e => { if (e.code === "Space") simInhale = false; });
+
+window.addEventListener("resize", resize);
+if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) $("cfgLowFlash").checked = true;
+const updateRulesBox = () => $("rulesBox").classList.toggle("hidden", !$("cfgRules").checked);
+$("cfgRules").addEventListener("change", updateRulesBox);
+updateRulesBox();
+readConfig();
+rooms = newRooms();
+applyLang();
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
